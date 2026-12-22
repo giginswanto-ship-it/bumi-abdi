@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Pesan Mandiri QR - BUMI ABDI RESTO</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#14532D">
+
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; -webkit-tap-highlight-color: transparent; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes slideUp { from { transform: translateY(24px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    .animate-up { animation: slideUp 0.22s ease-out; }
+  </style>
+</head>
+<body class="bg-stone-100 text-slate-800 antialiased min-h-screen pb-28">
+
+  <!-- STICKY HEADER -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200 shadow-sm">
+    <div class="max-w-lg mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <img src="assets/logo.png" alt="Logo" class="w-10 h-10 rounded-full border-2 border-emerald-800 object-cover flex-shrink-0" onerror="this.style.display='none'">
+        <div class="min-w-0">
+          <h1 id="resto-title" class="font-extrabold text-sm text-emerald-950 truncate leading-tight">BUMI ABDI RESTO</h1>
+          <p class="text-[11px] font-semibold text-amber-700 leading-tight">Self-Order Menu QR</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-shrink-0">
+        <button id="btn-active-order" onclick="app.openActiveOrderView()" class="hidden px-2.5 py-1.5 bg-amber-100 text-amber-900 border border-amber-300 rounded-xl text-[11px] font-extrabold items-center gap-1.5">
+          <i class="fa-solid fa-ticket animate-pulse"></i>
+          <span id="btn-active-order-label">Status</span>
+        </button>
+        <div class="bg-emerald-900 text-amber-300 px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shadow-sm">
+          <i class="fa-solid fa-chair text-[11px]"></i>
+          <span id="table-badge">Meja 01</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Search Bar -->
+    <div class="max-w-lg mx-auto px-4 pb-2.5">
+      <div class="relative">
+        <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+        <input id="search-input" type="search" placeholder="Cari Tahu Susu, Jukut Goreng, Es Cendol..."
+          class="w-full pl-9 pr-4 py-2.5 bg-stone-100 border border-stone-200 rounded-2xl text-xs font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-700">
+      </div>
+    </div>
+
+    <!-- Category Pills -->
+    <div id="category-bar" class="max-w-lg mx-auto px-4 pb-3 flex gap-2 overflow-x-auto no-scrollbar"></div>
+  </header>
+
+  <!-- MAIN CATALOG VIEW -->
+  <main id="catalog-view" class="max-w-lg mx-auto px-4 pt-4 space-y-4">
+    <!-- Welcome Banner -->
+    <div class="bg-gradient-to-br from-emerald-950 via-emerald-900 to-emerald-800 rounded-3xl p-4 text-white shadow-md relative overflow-hidden">
+      <div class="relative z-10 flex items-center justify-between gap-3">
+        <div>
+          <span class="inline-block bg-amber-400 text-emerald-950 text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full">Pesan Tanpa Antre</span>
+          <h2 class="font-extrabold text-base mt-1.5 leading-snug">Pilih Menu, Bayar, Langsung Dimasak!</h2>
+          <p class="text-[11px] text-emerald-100/90 mt-0.5">Nomor meja <strong id="banner-table">Meja 01</strong> otomatis terhubung ke pesanan Anda.</p>
+        </div>
+        <button onclick="app.callWaiter()" class="flex-shrink-0 bg-white/15 hover:bg-white/25 border border-white/20 text-white px-3 py-2 rounded-2xl text-[11px] font-bold flex flex-col items-center gap-1 active:scale-95 transition">
+          <i class="fa-solid fa-bell-concierge text-amber-300 text-sm"></i>
+          <span>Pelayan</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Menu List -->
+    <div id="menu-list" class="space-y-3">
+      <div class="py-12 text-center text-slate-400 text-xs">
+        <i class="fa-solid fa-spinner fa-spin text-2xl mb-2 text-emerald-700"></i>
+        <p>Memuat daftar menu...</p>
+      </div>
+    </div>
+  </main>
+
+  <!-- FLOATING CART SUMMARY BAR -->
+  <div id="floating-cart" class="fixed bottom-4 left-0 right-0 z-30 px-4 hidden">
+    <div class="max-w-lg mx-auto">
+      <button onclick="app.openCartModal()" class="w-full bg-emerald-900 hover:bg-emerald-800 text-white rounded-2xl p-3.5 shadow-2xl shadow-emerald-950/40 flex items-center justify-between active:scale-[0.98] transition">
+        <div class="flex items-center gap-3">
+          <span id="cart-count-badge" class="w-9 h-9 rounded-xl bg-amber-400 text-emerald-950 font-black text-sm flex items-center justify-center">0</span>
+          <div class="text-left">
+            <p class="text-[10px] text-emerald-200 font-semibold uppercase tracking-wider">Total Pesanan</p>
+            <p id="cart-total-bar" class="font-extrabold text-base leading-tight">Rp 0</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 bg-white/15 px-3.5 py-2 rounded-xl font-extrabold text-xs">
+          <span>Lihat Keranjang</span>
+          <i class="fa-solid fa-chevron-right text-[10px]"></i>
+        </div>
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL 1: ITEM DETAIL & CATATAN KHUSUS -->
+  <div id="item-modal" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl animate-up max-h-[90vh] flex flex-col">
+      <div class="relative h-48 bg-stone-200 flex-shrink-0">
+        <img id="modal-img" src="assets/logo.png" alt="" class="w-full h-full object-cover" onerror="this.src='assets/logo.png'">
+        <button onclick="app.closeItemModal()" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/60 text-white flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4">
+        <div>
+          <span id="modal-cat" class="text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-800 px-2 py-0.5 rounded-md"></span>
+          <h3 id="modal-name" class="font-extrabold text-lg text-slate-900 mt-1"></h3>
+          <p id="modal-price" class="font-extrabold text-base text-emerald-800 mt-0.5"></p>
+          <p id="modal-desc" class="text-xs text-slate-500 mt-1.5 leading-relaxed"></p>
+        </div>
+
+        <div id="modal-variants-wrap" class="hidden">
+          <label class="block text-xs font-extrabold text-slate-700 mb-2">Pilih Varian:</label>
+          <div id="modal-variants" class="grid grid-cols-1 gap-2"></div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-extrabold text-slate-700 mb-1.5">Catatan Khusus (Opsional):</label>
+          <input id="modal-notes" type="text" maxlength="150" placeholder="Contoh: pedas, tanpa es, sambal dipisah..."
+            class="w-full px-3.5 py-2.5 border border-stone-300 rounded-xl text-xs focus:ring-2 focus:ring-emerald-700 focus:outline-none">
+        </div>
+
+        <div class="flex items-center justify-between pt-2 border-t border-stone-100">
+          <span class="text-xs font-bold text-slate-600">Jumlah</span>
+          <div class="flex items-center gap-3">
+            <button onclick="app.changeModalQty(-1)" class="w-9 h-9 rounded-xl bg-stone-100 hover:bg-stone-200 font-black text-slate-700">−</button>
+            <span id="modal-qty" class="w-7 text-center font-extrabold text-base">1</span>
+            <button onclick="app.changeModalQty(1)" class="w-9 h-9 rounded-xl bg-emerald-100 hover:bg-emerald-200 font-black text-emerald-900">+</button>
+          </div>
+        </div>
+      </div>
+      <div class="p-4 border-t border-stone-100 bg-white">
+        <button onclick="app.confirmAddFromModal()" class="w-full py-3.5 bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-sm rounded-2xl shadow-lg active:scale-[0.98] transition">
+          Tambah ke Keranjang • <span id="modal-btn-subtotal">Rp 0</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: KERANJANG & KONFIRMASI TOTAL -->
+  <div id="cart-modal" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl animate-up max-h-[92vh] flex flex-col">
+      <div class="px-5 py-4 bg-emerald-950 text-white flex items-center justify-between">
+        <div>
+          <h3 class="font-extrabold text-base">Ringkasan Pesanan</h3>
+          <p class="text-[11px] text-emerald-200">Terikat ke <strong id="cart-table-label">Meja 01</strong></p>
+        </div>
+        <button onclick="app.closeCartModal()" class="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="p-4 overflow-y-auto flex-1 space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Nama Pemesan (Opsional):</label>
+          <input id="customer-name-input" type="text" maxlength="50" placeholder="Contoh: Budi / Ibu Sari"
+            class="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl text-xs font-medium focus:bg-white focus:ring-2 focus:ring-emerald-700 focus:outline-none">
+        </div>
+
+        <div id="cart-items-list" class="space-y-2.5"></div>
+      </div>
+
+      <div class="p-4 border-t border-stone-200 bg-stone-50 space-y-3">
+        <div class="space-y-1 text-xs">
+          <div class="flex justify-between text-slate-600">
+            <span>Subtotal</span>
+            <span id="cart-subtotal" class="font-bold">Rp 0</span>
+          </div>
+          <div id="cart-tax-row" class="hidden justify-between text-slate-600">
+            <span>Pajak Resto</span>
+            <span id="cart-tax" class="font-bold">Rp 0</span>
+          </div>
+          <div class="flex justify-between items-center text-base font-black text-emerald-950 pt-1.5 border-t border-stone-200">
+            <span>Total Harga</span>
+            <span id="cart-grand-total">Rp 0</span>
+          </div>
+        </div>
+
+        <button onclick="app.openPaymentChoice()" class="w-full py-4 bg-emerald-800 hover:bg-emerald-700 text-white font-black text-sm rounded-2xl shadow-lg flex items-center justify-center gap-2 active:scale-[0.98] transition">
+          <i class="fa-solid fa-wallet"></i>
+          <span>BAYAR SEKARANG</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: PILIHAN METODE PEMBAYARAN -->
+  <div id="payment-choice-modal" class="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm hidden items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl animate-up">
+      <div class="px-5 py-4 bg-emerald-950 text-white flex items-center justify-between">
+        <div>
+          <h3 class="font-extrabold text-base">Pilih Metode Pembayaran</h3>
+          <p class="text-[11px] text-emerald-200">Total Tagihan: <strong id="pay-choice-total">Rp 0</strong></p>
+        </div>
+        <button onclick="app.closePaymentChoice()" class="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-3">
+        <button id="btn-pay-qris" onclick="app.submitOrder('qris')" class="w-full p-4 rounded-2xl border-2 border-emerald-700 bg-emerald-50/70 hover:bg-emerald-50 text-left flex items-center gap-4 active:scale-[0.99] transition">
+          <div class="w-12 h-12 rounded-2xl bg-emerald-800 text-white flex items-center justify-center text-xl flex-shrink-0 shadow">
+            <i class="fa-solid fa-qrcode"></i>
+          </div>
+          <div class="flex-1">
+            <div class="flex items-center gap-2">
+              <h4 class="font-extrabold text-sm text-emerald-950">Bayar Langsung via QRIS</h4>
+              <span class="bg-amber-400 text-emerald-950 text-[9px] font-black px-2 py-0.5 rounded-full uppercase">Instan</span>
+            </div>
+            <p class="text-[11px] text-slate-600 mt-0.5">Scan QRIS dari e-wallet/m-banking. Nomor antrean terbit otomatis & langsung masuk dapur.</p>
+          </div>
+          <i class="fa-solid fa-chevron-right text-emerald-800"></i>
+        </button>
+
+        <button id="btn-pay-cashier" onclick="app.submitOrder('cashier')" class="w-full p-4 rounded-2xl border-2 border-stone-200 hover:border-amber-500 bg-white hover:bg-amber-50/40 text-left flex items-center gap-4 active:scale-[0.99] transition">
+          <div class="w-12 h-12 rounded-2xl bg-amber-500 text-white flex items-center justify-center text-xl flex-shrink-0 shadow">
+            <i class="fa-solid fa-cash-register"></i>
+          </div>
+          <div class="flex-1">
+            <h4 class="font-extrabold text-sm text-slate-900">Bayar di Kasir (Tunai / EDC)</h4>
+            <p class="text-[11px] text-slate-600 mt-0.5">Pesanan dibuat dengan kode order. Bayar di kasir, lalu nomor antrean otomatis muncul.</p>
+          </div>
+          <i class="fa-solid fa-chevron-right text-slate-400"></i>
+        </button>
+
+        <p id="pay-error-msg" class="hidden text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-3"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- FULLSCREEN OVERLAY 4: STATUS PEMBAYARAN / NOMOR ANTREAN REAL-TIME -->
+  <div id="order-status-screen" class="fixed inset-0 z-50 bg-stone-100 hidden flex-col overflow-y-auto">
+    <!-- Top bar -->
+    <div class="sticky top-0 z-10 bg-emerald-950 text-white px-4 py-3.5 flex items-center justify-between shadow">
+      <div class="flex items-center gap-2">
+        <i class="fa-solid fa-utensils text-amber-400"></i>
+        <span class="font-extrabold text-sm">Status Pesanan Anda</span>
+      </div>
+      <button onclick="app.closeOrderStatusScreen()" class="px-3 py-1.5 bg-white/15 hover:bg-white/25 rounded-xl text-xs font-bold">
+        Lihat Menu
+      </button>
+    </div>
+
+    <div class="max-w-lg w-full mx-auto p-4 space-y-4 flex-1">
+
+      <!-- STATE A: MENUNGGU PEMBAYARAN QRIS -->
+      <div id="state-qris" class="hidden bg-white rounded-3xl p-5 border border-stone-200 shadow-sm text-center space-y-4">
+        <div class="inline-flex items-center gap-1.5 bg-amber-100 text-amber-900 px-3 py-1 rounded-full text-xs font-extrabold">
+          <i class="fa-regular fa-clock"></i>
+          <span>Batas Waktu Bayar: <span id="qris-countdown" class="font-mono">15:00</span></span>
+        </div>
+
+        <div>
+          <h2 class="font-black text-lg text-slate-900">Scan QRIS untuk Membayar</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Kode Order: <strong id="qris-order-code" class="font-mono text-slate-800"></strong> • <strong id="qris-table"></strong></p>
+        </div>
+
+        <div class="bg-stone-50 border-2 border-dashed border-emerald-700/40 rounded-2xl p-4 inline-flex flex-col items-center">
+          <div id="qris-canvas" class="bg-white p-3 rounded-xl shadow-sm"></div>
+          <p class="text-[11px] font-bold text-slate-500 mt-2">BUMI ABDI RESTO • QRIS DINAMIS</p>
+        </div>
+
+        <div class="bg-emerald-50 rounded-2xl p-3">
+          <p class="text-[11px] font-bold text-emerald-800 uppercase">Total Pembayaran (Tervalidasi Server)</p>
+          <p id="qris-total" class="font-black text-2xl text-emerald-950 mt-0.5">Rp 0</p>
+        </div>
+
+        <button id="btn-confirm-qris" onclick="app.simulateQrisPaid()" class="w-full py-4 bg-emerald-800 hover:bg-emerald-700 text-white font-black text-sm rounded-2xl shadow-lg flex items-center justify-center gap-2 active:scale-[0.98] transition">
+          <i class="fa-solid fa-circle-check"></i>
+          <span>Saya Sudah Bayar (Konfirmasi QRIS)</span>
+        </button>
+        <p class="text-[11px] text-slate-400">Simulasi webhook pembayaran QRIS — begitu dikonfirmasi, nomor antrean langsung terbit & pesanan dikirim ke dapur.</p>
+      </div>
+
+      <!-- STATE B: MENUNGGU BAYAR DI KASIR -->
+      <div id="state-cashier-wait" class="hidden bg-white rounded-3xl p-6 border-2 border-amber-300 shadow-sm text-center space-y-4">
+        <div class="w-16 h-16 rounded-full bg-amber-100 text-amber-600 mx-auto flex items-center justify-center text-3xl animate-pulse">
+          <i class="fa-solid fa-cash-register"></i>
+        </div>
+        <div>
+          <span class="bg-amber-100 text-amber-900 text-[11px] font-black uppercase px-3 py-1 rounded-full">MENUNGGU PEMBAYARAN DI KASIR</span>
+          <h2 class="font-black text-xl text-slate-900 mt-3">Silakan Menuju Kasir</h2>
+          <p class="text-xs text-slate-600 mt-1">Tunjukkan kode order atau nomor meja Anda kepada kasir untuk menyelesaikan pembayaran.</p>
+        </div>
+
+        <div class="bg-stone-900 text-white rounded-2xl p-4 space-y-1">
+          <p class="text-[10px] uppercase tracking-widest text-amber-300 font-bold">Kode Order Anda</p>
+          <p id="cashier-order-code" class="font-mono font-black text-2xl tracking-wider">BA-01-0000</p>
+          <p class="text-xs text-stone-300"><span id="cashier-table">Meja 01</span> • Total <strong id="cashier-total" class="text-amber-300">Rp 0</strong></p>
+        </div>
+
+        <div class="flex items-center justify-center gap-2 text-xs font-bold text-emerald-800 bg-emerald-50 py-2.5 px-4 rounded-xl">
+          <i class="fa-solid fa-spinner fa-spin"></i>
+          <span>Menunggu konfirmasi kasir secara real-time...</span>
+        </div>
+      </div>
+
+      <!-- STATE C: CONFIRMED / NOMOR ANTREAN & LIVE DAPUR -->
+      <div id="state-confirmed" class="hidden space-y-4">
+        <div id="queue-hero-card" class="bg-gradient-to-br from-emerald-950 via-emerald-900 to-emerald-800 text-white rounded-3xl p-6 text-center shadow-xl relative overflow-hidden">
+          <span class="inline-flex items-center gap-1.5 bg-amber-400 text-emerald-950 text-[11px] font-black uppercase px-3 py-1 rounded-full">
+            <i class="fa-solid fa-circle-check"></i> Pembayaran Lunas • Terkonfirmasi
+          </span>
+          <p class="text-xs font-bold text-emerald-200 uppercase tracking-widest mt-4">Nomor Antrean Anda</p>
+          <div id="confirmed-queue-number" class="font-black text-6xl tracking-tight text-amber-300 my-1 drop-shadow">A-001</div>
+          <div class="inline-flex items-center gap-3 bg-white/15 px-4 py-1.5 rounded-full text-xs font-bold mt-2">
+            <span><i class="fa-solid fa-chair mr-1 text-amber-300"></i><span id="confirmed-table">Meja 01</span></span>
+            <span>•</span>
+            <span id="confirmed-order-code" class="font-mono">BA-01-0000</span>
+          </div>
+        </div>
+
+        <!-- Real-Time Kitchen Status Tracker -->
+        <div class="bg-white rounded-3xl p-5 border border-stone-200 shadow-sm space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="font-extrabold text-sm text-slate-900">Status Dapur Real-Time</h3>
+            <span id="live-status-pill" class="text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">Menunggu Dapur</span>
+          </div>
+
+          <div class="space-y-3">
+            <div class="flex items-center gap-3">
+              <div id="step-waiting" class="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center text-sm flex-shrink-0"><i class="fa-solid fa-receipt"></i></div>
+              <div>
+                <p class="font-extrabold text-xs text-slate-900">Pesanan Diterima Dapur</p>
+                <p class="text-[11px] text-slate-500">Order telah masuk antrean KDS dapur</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-3">
+              <div id="step-cooking" class="w-9 h-9 rounded-full bg-stone-200 text-stone-500 flex items-center justify-center text-sm flex-shrink-0"><i class="fa-solid fa-fire-burner"></i></div>
+              <div>
+                <p class="font-extrabold text-xs text-slate-900">Sedang Dimasak</p>
+                <p class="text-[11px] text-slate-500">Koki sedang menyiapkan hidangan Anda</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-3">
+              <div id="step-ready" class="w-9 h-9 rounded-full bg-stone-200 text-stone-500 flex items-center justify-center text-sm flex-shrink-0"><i class="fa-solid fa-bell-concierge"></i></div>
+              <div>
+                <p class="font-extrabold text-xs text-slate-900">Siap Disajikan</p>
+                <p class="text-[11px] text-slate-500">Pesanan siap diantar ke meja Anda!</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STATE D: CANCELLED -->
+      <div id="state-cancelled" class="hidden bg-white rounded-3xl p-6 border border-rose-200 text-center space-y-3">
+        <i class="fa-solid fa-circle-xmark text-4xl text-rose-500"></i>
+        <h3 class="font-extrabold text-base text-slate-900">Pesanan Dibatalkan</h3>
+        <p class="text-xs text-slate-500">Pesanan ini telah dibatalkan oleh kasir. Anda dapat membuat pesanan baru.</p>
+      </div>
+
+      <!-- SHARED ORDER ITEMS SUMMARY -->
+      <div class="bg-white rounded-3xl p-5 border border-stone-200 shadow-sm space-y-3">
+        <h4 class="font-extrabold text-xs uppercase tracking-wider text-slate-500">Rincian Pesanan</h4>
+        <div id="status-items-list" class="space-y-2 text-xs"></div>
+        <div class="pt-3 border-t border-stone-100 flex justify-between items-center font-black text-sm text-emerald-950">
+          <span>Total</span>
+          <span id="status-total">Rp 0</span>
+        </div>
+      </div>
+
+      <button onclick="app.startNewOrder()" class="w-full py-3.5 bg-white hover:bg-stone-50 border border-stone-300 text-slate-800 font-extrabold text-xs rounded-2xl shadow-sm">
+        <i class="fa-solid fa-plus mr-1.5"></i> Pesan Menu Tambahan
+      </button>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-[70] hidden bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-xl"></div>
+
+  <script src="js/self-order.js"></script>
+</body>
+</html>

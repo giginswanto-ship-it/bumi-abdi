@@ -74,8 +74,11 @@ class AppStore {
 
         es.addEventListener('DATABASE_UPDATED', (e) => {
           const db = JSON.parse(e.data);
-          if (db.menu) localStorage.setItem(this.STORAGE_KEYS.MENU, JSON.stringify(db.menu));
-          if (db.orders) localStorage.setItem(this.STORAGE_KEYS.ORDERS, JSON.stringify(db.orders));
+          if (Array.isArray(db.menu)) {
+            localStorage.setItem(this.STORAGE_KEYS.MENU, JSON.stringify(db.menu));
+            this.notifyListeners('MENU_UPDATED', db.menu);
+          }
+          if (Array.isArray(db.orders)) localStorage.setItem(this.STORAGE_KEYS.ORDERS, JSON.stringify(db.orders));
           if (db.restaurant) localStorage.setItem(this.STORAGE_KEYS.SETTINGS, JSON.stringify(db.restaurant));
           this.notifyListeners('DATABASE_SYNCED', db);
         });
@@ -114,16 +117,17 @@ class AppStore {
 
   async syncWithServerDatabase() {
     try {
-      const response = await fetch('/api/database');
+      const response = await fetch('/api/database', { cache: 'no-store' });
       if (response.ok) {
         const db = await response.json();
-        if (db.menu && db.menu.length > 0) {
+        if (Array.isArray(db.menu)) {
           localStorage.setItem(this.STORAGE_KEYS.MENU, JSON.stringify(db.menu));
+          this.notifyListeners('MENU_UPDATED', db.menu);
         }
         if (db.restaurant && Object.keys(db.restaurant).length > 0) {
           localStorage.setItem(this.STORAGE_KEYS.SETTINGS, JSON.stringify(db.restaurant));
         }
-        if (db.orders && db.orders.length > 0) {
+        if (Array.isArray(db.orders)) {
           localStorage.setItem(this.STORAGE_KEYS.ORDERS, JSON.stringify(db.orders));
         }
         this.notifyListeners('DATABASE_SYNCED', db);
@@ -225,9 +229,12 @@ class AppStore {
   // --- MENU METHODS ---
   getMenu() {
     try {
-      return JSON.parse(localStorage.getItem(this.STORAGE_KEYS.MENU)) || [];
+      const raw = localStorage.getItem(this.STORAGE_KEYS.MENU);
+      if (raw === null) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
-      return window.DEFAULT_MENU || [];
+      return [];
     }
   }
 
@@ -265,6 +272,10 @@ class AppStore {
     let menu = this.getMenu();
     menu = menu.filter(m => m.id !== id);
     this.saveMenu(menu);
+  }
+
+  clearAllMenu() {
+    this.saveMenu([]);
   }
 
   resetMenuToDefault() {

@@ -23,9 +23,13 @@ class CustomerOrderApp {
     this.initEventListeners();
     this.checkExistingOrder();
 
-    // Listen to real-time status updates
+    // Listen to real-time menu & order status updates
     store.subscribe((type, payload) => {
-      if (type === 'ORDERS_UPDATED' && this.currentActiveOrder) {
+      if (type === 'MENU_UPDATED' || type === 'DATABASE_SYNCED') {
+        this.renderCategories();
+        this.renderMenuItems();
+      }
+      if ((type === 'ORDERS_UPDATED' || type === 'DATABASE_SYNCED') && this.currentActiveOrder) {
         const orders = store.getOrders();
         const updated = orders.find(o => o.id === this.currentActiveOrder.id);
         if (updated) {

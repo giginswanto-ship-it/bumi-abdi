@@ -3,16 +3,58 @@
 
 const DEFAULT_CATEGORIES = [
   { id: 'all', name: 'Semua Menu', icon: 'fa-utensils' },
-  { id: 'ayam', name: 'Ayam Goreng Kampung', icon: 'fa-drumstick-bite' },
+  { id: 'camilan', name: 'Camilan', icon: 'fa-cookie-bite' },
+  { id: 'ayam', name: 'Ayam Goreng', icon: 'fa-drumstick-bite' },
   { id: 'paket', name: 'Paket Komplit', icon: 'fa-box-open' },
   { id: 'bebek_ikan', name: 'Bebek & Ikan', icon: 'fa-fish' },
   { id: 'sayur_sup', name: 'Sayur & Sup', icon: 'fa-bowl-rice' },
   { id: 'sambal', name: 'Aneka Sambal Khas', icon: 'fa-pepper-hot' },
-  { id: 'pelengkap', name: 'Nasi & Pelengkap', icon: 'fa-cheese' },
-  { id: 'minuman', name: 'Minuman Segar', icon: 'fa-glass-water' }
+  { id: 'sate', name: 'Sate', icon: 'fa-fire' },
+  { id: 'pelengkap', name: 'Nasi dan Pelengkap', icon: 'fa-cheese' },
+  { id: 'minuman', name: 'Minuman', icon: 'fa-glass-water' }
 ];
 
 const DEFAULT_MENU = [
+  // --- MENU UNGGULAN / SEED DATA ---
+  {
+    id: 'm_seed_tahu_susu',
+    code: 'CML-01',
+    name: 'Tahu Susu',
+    category: 'camilan',
+    price: 15000,
+    cost: 7000,
+    description: 'Renyah di luar, super lembut & creamy di dalam, tanpa pengawet.',
+    image: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80',
+    status: 'available',
+    isBestSeller: true,
+    variants: ['Original (Isi 6)', 'Original (Isi 10)', 'Plus Cabai Rawit']
+  },
+  {
+    id: 'm_seed_jukut_goreng',
+    code: 'SYR-00',
+    name: 'Sayuran Jukut Goreng',
+    category: 'sayur_sup',
+    price: 14000,
+    cost: 6000,
+    description: 'Selada air segar yang digoreng garing krispi dan gurih.',
+    image: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=600&q=80',
+    status: 'available',
+    isBestSeller: true,
+    variants: ['Gurih Original', 'Tabur Bawang Goreng']
+  },
+  {
+    id: 'm_seed_es_cendol',
+    code: 'MNM-00',
+    name: 'Es Cendol Gula Aren',
+    category: 'minuman',
+    price: 14000,
+    cost: 5500,
+    description: 'Cendol pandan kenyal dengan santan segar dan gula aren asli.',
+    image: 'https://images.unsplash.com/photo-1589733955941-5eeaf752f6dd?auto=format&fit=crop&w=600&q=80',
+    status: 'available',
+    isBestSeller: true,
+    variants: ['Es Normal', 'Sedikit Es', 'Tanpa Es']
+  },
   // --- AYAM GORENG KAMPUNG ---
   {
     id: 'm1',

@@ -1,61 +1,49 @@
-// Service Worker for BUMI ABDI RESTO PWA
-const CACHE_NAME = 'bumi-abdi-v2.5';
+// Service Worker for BUMI ABDI RESTO Full-Stack Self-Order & POS PWA
+const CACHE_NAME = 'bumi-abdi-v3.3';
 const ASSETS_TO_CACHE = [
   '/',
-  '/index.html',
-  '/order.html',
-  '/css/styles.css',
+  '/menu',
+  '/dapur',
+  '/kasir',
+  '/admin',
+  '/js/thermal-printer.js',
   '/assets/logo.png',
-  '/data/menu-data.js',
-  '/js/store.js',
-  '/js/pos.js',
-  '/js/kds.js',
-  '/js/qr-generator.js',
-  '/js/menu-admin.js',
-  '/js/reports.js',
-  '/js/customer.js',
   '/manifest.json'
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS_TO_CACHE).catch((err) => console.log('Cache prefetch error:', err));
-    })
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS_TO_CACHE).catch(() => {}))
   );
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
-      );
-    })
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    )
   );
   self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
-  // Let API requests pass directly to dynamic server
+  // Never cache API calls or SSE streams
   if (event.request.url.includes('/api/')) {
     event.respondWith(fetch(event.request));
     return;
   }
 
+  // Network-first strategy so menu, kasir, dapur, and admin always load latest version
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      if (cachedResponse) {
-        // Fetch update in background
-        fetch(event.request).then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, networkResponse));
-          }
-        }).catch(() => {});
-        return cachedResponse;
-      }
-      return fetch(event.request);
-    })
+    fetch(event.request)
+      .then((networkRes) => {
+        if (networkRes && networkRes.status === 200 && event.request.method === 'GET') {
+          const clone = networkRes.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+        }
+        return networkRes;
+      })
+      .catch(() => caches.match(event.request))
   );
 });

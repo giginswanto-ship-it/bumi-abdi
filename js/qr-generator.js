@@ -1,40 +1,64 @@
 /**
  * Table QR Code Generator & Tent Card Stand Manager
- * Allows printing individual & batch QR cards for tables with Bumi Abdi branding
+ * Allows previewing, testing, downloading PNG, and printing individual & batch QR cards
  */
 
 class QRGeneratorController {
   constructor() {
     this.selectedTable = 'Meja 01';
-    this.customBaseUrl = '';
+    this.defaultBaseUrl = '';
     this.init();
   }
 
   init() {
-    this.initTableList();
+    // IMPORTANT: detectBaseUrl MUST run before initTableList (which triggers preview)
     this.detectBaseUrl();
+    this.initTableList();
+    this.loadLanIpFromServer();
   }
 
   detectBaseUrl() {
     const loc = window.location;
-    // Build path to order.html
-    let path = loc.pathname;
-    if (path.endsWith('index.html')) {
-      path = path.replace('index.html', 'order.html');
-    } else if (path.endsWith('/')) {
-      path = path + 'order.html';
+    if (loc.protocol === 'http:' || loc.protocol === 'https:') {
+      this.defaultBaseUrl = `${loc.origin}/menu`;
     } else {
-      const parts = path.split('/');
-      parts.pop();
-      path = parts.join('/') + '/order.html';
+      // Fallback for file:// mode
+      let path = loc.pathname || '';
+      if (path.endsWith('index.html')) {
+        path = path.replace('index.html', 'order.html');
+      } else if (path.endsWith('/')) {
+        path = path + 'order.html';
+      } else {
+        const parts = path.split('/');
+        parts.pop();
+        path = parts.join('/') + '/order.html';
+      }
+      this.defaultBaseUrl = `${loc.protocol}//${loc.host}${path}`;
     }
-    
-    // Default URL
-    this.defaultBaseUrl = `${loc.protocol}//${loc.host}${path}`;
+
     const urlInput = document.getElementById('qr-base-url-input');
-    if (urlInput) {
+    if (urlInput && !urlInput.value.trim()) {
       urlInput.value = this.defaultBaseUrl;
     }
+  }
+
+  async loadLanIpFromServer() {
+    if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') return;
+    try {
+      const res = await fetch('/api/server-info', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.baseUrl) {
+        const lanMenuUrl = `${data.baseUrl}/menu`;
+        const urlInput = document.getElementById('qr-base-url-input');
+        // Replace localhost/127.0.0.1 automatically with LAN Wi-Fi IP so phones can scan it
+        if (urlInput && (!urlInput.value.trim() || /localhost|127\.0\.0\.1/i.test(urlInput.value))) {
+          this.defaultBaseUrl = lanMenuUrl;
+          urlInput.value = lanMenuUrl;
+          this.generateSinglePreview();
+        }
+      }
+    } catch {}
   }
 
   initTableList() {
@@ -57,26 +81,71 @@ class QRGeneratorController {
     html += '<option value="Takeaway / Bungkus">Takeaway / Bungkus</option>';
 
     select.innerHTML = html;
-    select.addEventListener('change', (e) => {
-      this.selectedTable = e.target.value;
-      this.generateSinglePreview();
-    });
+    select.value = this.selectedTable;
+
+    if (!select.dataset.bound) {
+      select.dataset.bound = '1';
+      select.addEventListener('change', (e) => {
+        this.selectedTable = e.target.value;
+        this.generateSinglePreview();
+      });
+    }
 
     this.generateSinglePreview();
   }
 
   getQrUrlForTable(table) {
-    const customUrl = document.getElementById('qr-base-url-input')?.value.trim();
-    const baseUrl = customUrl || this.defaultBaseUrl;
-    const cleanTable = encodeURIComponent(table);
-    
-    if (baseUrl.includes('?')) {
-      return `${baseUrl}&table=${cleanTable}`;
+    const inputEl = document.getElementById('qr-base-url-input');
+    const customUrl = inputEl ? inputEl.value.trim() : '';
+    const baseUrl = customUrl || this.defaultBaseUrl || `${window.location.origin}/menu`;
+
+    // Extract clean parameter for /menu?meja=01 vs legacy order.html?table=Meja%2001
+    const isNewMenuRoute = /\/menu(\?|$)/i.test(baseUrl);
+    if (isNewMenuRoute) {
+      const mejaMatch = String(table).match(/^Meja\s+(\d+)$/i);
+      const paramVal = mejaMatch ? mejaMatch[1].padStart(2, '0') : encodeURIComponent(table);
+      return baseUrl.includes('?') ? `${baseUrl}&meja=${paramVal}` : `${baseUrl}?meja=${paramVal}`;
     }
-    return `${baseUrl}?table=${cleanTable}`;
+
+    const cleanTable = encodeURIComponent(table);
+    return baseUrl.includes('?') ? `${baseUrl}&table=${cleanTable}` : `${baseUrl}?table=${cleanTable}`;
+  }
+
+  renderQrInto(container, text, size = 180) {
+    if (!container) return;
+    container.innerHTML = '';
+
+    if (typeof QRCode !== 'undefined') {
+      try {
+        new QRCode(container, {
+          text,
+          width: size,
+          height: size,
+          colorDark: '#1E3711',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.M
+        });
+        return;
+      } catch (err) {
+        console.error('QRCode render error:', err);
+      }
+    }
+
+    // Graceful fallback if CDN script failed to load
+    container.innerHTML = `
+      <div class="w-[180px] h-[180px] flex flex-col items-center justify-center text-center p-3 text-gray-500 text-xs">
+        <i class="fa-solid fa-qrcode text-3xl text-emerald-800 mb-2"></i>
+        <span>QR siap digunakan saat terhubung internet</span>
+      </div>
+    `;
   }
 
   generateSinglePreview() {
+    const select = document.getElementById('qr-table-select');
+    if (select && select.value) {
+      this.selectedTable = select.value;
+    }
+
     const targetUrl = this.getQrUrlForTable(this.selectedTable);
     const container = document.getElementById('single-qr-container');
     const tableBadge = document.getElementById('preview-table-name');
@@ -85,39 +154,116 @@ class QRGeneratorController {
     if (tableBadge) tableBadge.innerText = this.selectedTable;
     if (targetUrlDisplay) targetUrlDisplay.innerText = targetUrl;
 
-    if (container) {
-      container.innerHTML = '';
-      new QRCode(container, {
-        text: targetUrl,
-        width: 180,
-        height: 180,
-        colorDark: "#1E3711",
-        colorLight: "#ffffff",
-        correctLevel: QRCode.CorrectLevel.H
-      });
-    }
+    this.renderQrInto(container, targetUrl, 180);
   }
 
   testCustomerOrderView() {
-    const url = this.getQrUrlForTable(this.selectedTable);
+    const select = document.getElementById('qr-table-select');
+    if (select && select.value) this.selectedTable = select.value;
+
+    // When testing from the same computer, open directly via current origin if LAN IP isn't needed
+    let url = this.getQrUrlForTable(this.selectedTable);
+    if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+      try {
+        const parsed = new URL(url);
+        url = `${window.location.origin}${parsed.pathname}${parsed.search}`;
+      } catch {}
+    }
     window.open(url, '_blank');
   }
 
+  downloadSingleQrPng() {
+    const container = document.getElementById('single-qr-container');
+    if (!container) return;
+    const canvas = container.querySelector('canvas');
+    const img = container.querySelector('img');
+    const dataUrl = canvas ? canvas.toDataURL('image/png') : (img ? img.src : null);
+    if (!dataUrl) {
+      alert('QR Code belum siap diunduh.');
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = `QR_${this.selectedTable.replace(/[^a-zA-Z0-9]+/g, '_')}_BumiAbdi.png`;
+    a.click();
+  }
+
+  buildPrintableCardHTML(table, qrBoxId) {
+    return `
+      <div class="flex items-center gap-3 mb-3">
+        <img src="assets/logo.png" alt="Logo" class="w-14 h-14 rounded-full border-2 border-emerald-800 object-cover">
+        <div class="text-left">
+          <h3 class="font-extrabold text-base text-emerald-950 uppercase tracking-tight">BUMI ABDI</h3>
+          <p class="text-[11px] font-semibold text-amber-700">AYAM GORENG KAMPUNG</p>
+          <p class="text-[9px] text-gray-500 italic">Asli. Gurih. Berkah.</p>
+        </div>
+      </div>
+
+      <div class="w-full bg-emerald-900 text-amber-400 py-1.5 px-4 rounded-xl font-extrabold text-lg uppercase tracking-wider mb-3 shadow-inner">
+        ${table}
+      </div>
+
+      <div class="p-3 bg-gray-50 border-2 border-dashed border-gray-300 rounded-2xl mb-3 flex items-center justify-center" id="${qrBoxId}">
+      </div>
+
+      <div class="space-y-1">
+        <p class="font-extrabold text-xs text-emerald-950 uppercase tracking-wide">
+          <i class="fa-solid fa-camera mr-1 text-amber-600"></i> SCAN MENU & PESAN DARI MEJA
+        </p>
+        <p class="text-[10px] text-gray-500 leading-tight">
+          Arahkan kamera HP ke QR Code di atas untuk memilih menu & langsung pesan
+        </p>
+      </div>
+
+      <div class="w-full mt-3 pt-2 border-t border-gray-200 flex justify-between text-[9px] text-gray-400">
+        <span>Wi-Fi: BumiAbdi_Resto</span>
+        <span>Password: berkah88</span>
+      </div>
+    `;
+  }
+
+  convertCanvasesToImages(rootEl) {
+    rootEl.querySelectorAll('canvas').forEach((canvas) => {
+      try {
+        const img = document.createElement('img');
+        img.src = canvas.toDataURL('image/png');
+        img.width = canvas.width;
+        img.height = canvas.height;
+        img.style.display = 'block';
+        canvas.parentNode.innerHTML = '';
+        canvas.parentNode.appendChild(img);
+      } catch {}
+    });
+  }
+
   printSingleTentCard() {
-    const previewCard = document.getElementById('single-tent-card-preview');
     const printArea = document.getElementById('printable-qr-area');
-    if (!previewCard || !printArea) return;
+    if (!printArea) return;
 
+    const select = document.getElementById('qr-table-select');
+    if (select && select.value) this.selectedTable = select.value;
+
+    const targetUrl = this.getQrUrlForTable(this.selectedTable);
     printArea.innerHTML = '';
-    const clone = previewCard.cloneNode(true);
-    clone.style.margin = '0 auto';
-    printArea.appendChild(clone);
 
-    document.body.classList.add('printing-qr');
-    window.print();
+    const cardDiv = document.createElement('div');
+    cardDiv.className = 'table-tent-card p-6 border-2 border-amber-600 rounded-2xl bg-white shadow-md text-center flex flex-col items-center justify-between';
+    cardDiv.style.margin = '0 auto';
+    cardDiv.style.pageBreakInside = 'avoid';
+    cardDiv.innerHTML = this.buildPrintableCardHTML(this.selectedTable, 'single-print-qr-box');
+    printArea.appendChild(cardDiv);
+
+    const qrBox = document.getElementById('single-print-qr-box');
+    this.renderQrInto(qrBox, targetUrl, 180);
+
     setTimeout(() => {
-      document.body.classList.remove('printing-qr');
-    }, 1000);
+      this.convertCanvasesToImages(printArea);
+      document.body.classList.add('printing-qr');
+      window.print();
+      setTimeout(() => {
+        document.body.classList.remove('printing-qr');
+      }, 1000);
+    }, 150);
   }
 
   printAllTentCards() {
@@ -141,64 +287,21 @@ class QRGeneratorController {
       cardDiv.className = 'table-tent-card p-6 border-2 border-amber-600 rounded-2xl bg-white shadow-md text-center flex flex-col items-center justify-between';
       cardDiv.style.pageBreakInside = 'avoid';
       cardDiv.style.marginBottom = '20px';
-
-      cardDiv.innerHTML = `
-        <div class="flex items-center gap-3 mb-3">
-          <img src="assets/logo.png" alt="Logo" class="w-14 h-14 rounded-full border-2 border-emerald-800">
-          <div class="text-left">
-            <h3 class="font-extrabold text-base text-emerald-950 uppercase tracking-tight">BUMI ABDI</h3>
-            <p class="text-[11px] font-semibold text-amber-700">AYAM GORENG KAMPUNG</p>
-            <p class="text-[9px] text-gray-500 italic">Asli. Gurih. Berkah.</p>
-          </div>
-        </div>
-
-        <div class="w-full bg-emerald-900 text-amber-400 py-1.5 px-4 rounded-xl font-extrabold text-lg uppercase tracking-wider mb-3 shadow-inner">
-          ${table}
-        </div>
-
-        <div class="p-3 bg-gray-50 border-2 border-dashed border-gray-300 rounded-2xl mb-3 flex items-center justify-center" id="batch-qr-${idx}">
-        </div>
-
-        <div class="space-y-1">
-          <p class="font-extrabold text-xs text-emerald-950 uppercase tracking-wide">
-            <i class="fa-solid fa-camera mr-1 text-amber-600"></i> SCAN MENU & PESAN DARI MEJA
-          </p>
-          <p class="text-[10px] text-gray-500 leading-tight">
-            Arahkan kamera HP ke QR Code di atas untuk memilih menu & langsung pesan
-          </p>
-        </div>
-
-        <div class="w-full mt-3 pt-2 border-t border-gray-200 flex justify-between text-[9px] text-gray-400">
-          <span>Wi-Fi Resto: BumiAbdi_Free</span>
-          <span>Password: berkah88</span>
-        </div>
-      `;
-
+      cardDiv.innerHTML = this.buildPrintableCardHTML(table, `batch-qr-${idx}`);
       printArea.appendChild(cardDiv);
 
-      // Render QR in this div
-      setTimeout(() => {
-        const qrBox = document.getElementById(`batch-qr-${idx}`);
-        if (qrBox) {
-          new QRCode(qrBox, {
-            text: targetUrl,
-            width: 150,
-            height: 150,
-            colorDark: "#1E3711",
-            colorLight: "#ffffff",
-            correctLevel: QRCode.CorrectLevel.H
-          });
-        }
-      }, 50);
+      const qrBox = document.getElementById(`batch-qr-${idx}`);
+      this.renderQrInto(qrBox, targetUrl, 150);
     });
 
     setTimeout(() => {
+      this.convertCanvasesToImages(printArea);
       document.body.classList.add('printing-qr');
       window.print();
       setTimeout(() => {
         document.body.classList.remove('printing-qr');
       }, 1000);
-    }, 400);
+    }, 250);
   }
 }
 

@@ -25,20 +25,28 @@ class MenuAdminController {
     this.initCategoryOptions();
 
     store.subscribe((type) => {
-      if (type === 'MENU_UPDATED') {
+      if (type === 'MENU_UPDATED' || type === 'DATABASE_SYNCED') {
         this.renderAdminTable();
       }
     });
   }
 
   initCategoryOptions() {
-    const select = document.getElementById('menu-form-category');
-    if (!select) return;
-
     const categories = window.DEFAULT_CATEGORIES.filter(c => c.id !== 'all');
-    select.innerHTML = categories.map(c => `
-      <option value="${c.id}">${c.name}</option>
-    `).join('');
+
+    const select = document.getElementById('menu-form-category');
+    if (select) {
+      select.innerHTML = categories.map(c => `
+        <option value="${c.id}">${c.name}</option>
+      `).join('');
+    }
+
+    const filterSelect = document.getElementById('menu-admin-cat-filter');
+    if (filterSelect) {
+      filterSelect.innerHTML = `<option value="all">Semua Kategori</option>` + categories.map(c => `
+        <option value="${c.id}">${c.name}</option>
+      `).join('');
+    }
   }
 
   renderAdminTable() {
@@ -69,9 +77,16 @@ class MenuAdminController {
           <td class="px-4 py-3 text-xs text-gray-400 font-mono text-center">${index + 1}</td>
           <td class="px-4 py-3">
             <div class="flex items-center gap-3">
-              <img src="${item.image || 'assets/logo.png'}" alt="${item.name}" 
-                class="w-12 h-12 rounded-xl object-cover border border-gray-200 flex-shrink-0"
-                onerror="this.src='assets/logo.png'">
+              <button type="button" onclick="menuAdmin.triggerQuickPhotoUpload('${item.id}')" title="Klik untuk upload/ganti foto produk"
+                class="relative w-14 h-14 rounded-xl overflow-hidden border border-gray-200 flex-shrink-0 group bg-gray-100">
+                <img src="${item.image || 'assets/logo.png'}" alt="${item.name}"
+                  class="w-full h-full object-cover"
+                  onerror="this.src='assets/logo.png'">
+                <span class="absolute inset-0 bg-black/50 text-white text-[10px] font-bold opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center transition-opacity">
+                  <i class="fa-solid fa-camera text-xs"></i>
+                  <span>Upload</span>
+                </span>
+              </button>
               <div>
                 <p class="font-bold text-gray-900 text-sm">${item.name}</p>
                 <span class="font-mono text-xs text-gray-400">${item.code || '-'}</span>
@@ -119,12 +134,140 @@ class MenuAdminController {
     }
   }
 
+  async compressAndUploadImage(file) {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Gagal membaca file gambar'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('File bukan gambar yang valid'));
+        img.onload = () => {
+          const maxDim = 800;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width >= height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', 0.82));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    try {
+      const res = await fetch('/api/upload-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dataUrl })
+      });
+      if (res.ok) {
+        const result = await res.json();
+        if (result.success && result.url) return result.url;
+      }
+    } catch {}
+    return dataUrl;
+  }
+
+  updatePhotoPreview(url) {
+    const previewWrap = document.getElementById('menu-photo-preview-wrap');
+    const previewImg = document.getElementById('menu-photo-preview');
+    const emptyBox = document.getElementById('menu-photo-empty');
+    if (!previewWrap || !previewImg || !emptyBox) return;
+
+    const cleaned = (url || '').trim();
+    if (cleaned && cleaned !== 'assets/logo.png') {
+      previewImg.src = cleaned;
+      previewWrap.classList.remove('hidden');
+      emptyBox.classList.add('hidden');
+    } else {
+      previewImg.src = 'assets/logo.png';
+      previewWrap.classList.add('hidden');
+      emptyBox.classList.remove('hidden');
+    }
+  }
+
+  clearModalPhoto() {
+    const input = document.getElementById('menu-form-image');
+    const fileInput = document.getElementById('menu-form-image-file');
+    if (input) input.value = '';
+    if (fileInput) fileInput.value = '';
+    this.updatePhotoPreview('');
+  }
+
+  async handleModalFileInput(e) {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      const url = await this.compressAndUploadImage(file);
+      document.getElementById('menu-form-image').value = url;
+      this.updatePhotoPreview(url);
+      if (window.pos && pos.showToast) pos.showToast('Foto produk siap disimpan!', 'success');
+    } catch (err) {
+      alert(err.message || 'Gagal mengunggah foto.');
+    }
+  }
+
+  async handlePhotoDrop(e) {
+    e.preventDefault();
+    const dz = document.getElementById('menu-photo-dropzone');
+    if (dz) dz.classList.remove('border-emerald-700', 'bg-emerald-50');
+    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!file) return;
+    try {
+      const url = await this.compressAndUploadImage(file);
+      document.getElementById('menu-form-image').value = url;
+      this.updatePhotoPreview(url);
+      if (window.pos && pos.showToast) pos.showToast('Foto produk siap disimpan!', 'success');
+    } catch (err) {
+      alert(err.message || 'Gagal mengunggah foto.');
+    }
+  }
+
+  triggerQuickPhotoUpload(itemId) {
+    this.quickPhotoItemId = itemId;
+    const input = document.getElementById('quick-photo-upload-input');
+    if (input) {
+      input.value = '';
+      input.click();
+    }
+  }
+
+  async handleQuickPhotoSelected(e) {
+    const file = e.target.files && e.target.files[0];
+    if (!file || !this.quickPhotoItemId) return;
+    try {
+      const url = await this.compressAndUploadImage(file);
+      store.updateMenuItem(this.quickPhotoItemId, { image: url });
+      if (window.pos) {
+        pos.renderMenuItems();
+        pos.showToast('Foto produk berhasil diperbarui!', 'success');
+      }
+      this.renderAdminTable();
+    } catch (err) {
+      alert(err.message || 'Gagal mengunggah foto produk.');
+    } finally {
+      this.quickPhotoItemId = null;
+    }
+  }
+
   openAddModal() {
     this.editingItemId = null;
     document.getElementById('menu-modal-title').innerText = 'Tambah Menu Baru';
     document.getElementById('menu-form').reset();
     document.getElementById('menu-form-code').value = 'AGK-' + Math.floor(10 + Math.random() * 90);
-    
+    this.updatePhotoPreview('');
+
     const modal = document.getElementById('menu-form-modal');
     modal.classList.remove('hidden');
     modal.classList.add('flex');
@@ -146,6 +289,7 @@ class MenuAdminController {
     document.getElementById('menu-form-image').value = item.image || '';
     document.getElementById('menu-form-variants').value = (item.variants || []).join(', ');
     document.getElementById('menu-form-bestseller').checked = !!item.isBestSeller;
+    this.updatePhotoPreview(item.image || '');
 
     const modal = document.getElementById('menu-form-modal');
     modal.classList.remove('hidden');
@@ -188,14 +332,13 @@ class MenuAdminController {
       description,
       image,
       variants,
-      isBestSeller,
-      status: 'available'
+      isBestSeller
     };
 
     if (this.editingItemId) {
       store.updateMenuItem(this.editingItemId, payload);
     } else {
-      store.addMenuItem(payload);
+      store.addMenuItem({ ...payload, status: 'available' });
     }
 
     this.closeModal();
@@ -209,6 +352,15 @@ class MenuAdminController {
       store.deleteMenuItem(id);
       pos.renderMenuItems();
       pos.showToast('Menu telah dihapus.');
+    }
+  }
+
+  clearAllMenu() {
+    if (confirm('Hapus semua daftar menu saat ini? Anda dapat menambahkan menu sendiri satu per satu di Kelola Menu.')) {
+      store.clearAllMenu();
+      pos.renderMenuItems();
+      pos.renderCategories();
+      pos.showToast('Semua menu telah dikosongkan.');
     }
   }
 

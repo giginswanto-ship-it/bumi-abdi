@@ -14,7 +14,7 @@ class ReportsController {
     this.renderReports();
 
     store.subscribe((type) => {
-      if (type === 'ORDERS_UPDATED') {
+      if (type === 'ORDERS_UPDATED' || type === 'DATABASE_SYNCED') {
         this.renderReports();
       }
     });

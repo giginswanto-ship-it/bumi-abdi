@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kitchen Display System (KDS) - BUMI ABDI RESTO</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; }
+    @keyframes flashBorder { 0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.7); } 50% { box-shadow: 0 0 0 8px rgba(251, 191, 36, 0); } }
+    .new-order-flash { animation: flashBorder 1.2s ease-in-out 3; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- TOP HIGH-CONTRAST HEADER -->
+  <header class="bg-slate-900 border-b border-slate-800 px-5 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30 shadow-lg">
+    <div class="flex items-center gap-3">
+      <div class="w-11 h-11 rounded-2xl bg-amber-500 text-slate-950 flex items-center justify-center text-xl font-black shadow">
+        <i class="fa-solid fa-fire-burner"></i>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="font-black text-lg tracking-tight text-white">LAYAR DAPUR (KDS)</h1>
+          <span id="sse-indicator" class="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> REAL-TIME
+          </span>
+        </div>
+        <p class="text-xs text-slate-400">Hanya menampilkan pesanan berstatus <strong class="text-amber-300">CONFIRMED / LUNAS</strong></p>
+      </div>
+    </div>
+
+    <!-- Filter Counters -->
+    <div class="flex items-center gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">
+      <button onclick="kds.setFilter('all')" id="filter-all" class="kds-filter px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-amber-500 text-slate-950">
+        Aktif (<span id="count-all">0</span>)
+      </button>
+      <button onclick="kds.setFilter('waiting')" id="filter-waiting" class="kds-filter px-3.5 py-1.5 rounded-xl text-xs font-extrabold text-slate-300 hover:bg-slate-800">
+        Menunggu (<span id="count-waiting">0</span>)
+      </button>
+      <button onclick="kds.setFilter('cooking')" id="filter-cooking" class="kds-filter px-3.5 py-1.5 rounded-xl text-xs font-extrabold text-slate-300 hover:bg-slate-800">
+        Dimasak (<span id="count-cooking">0</span>)
+      </button>
+      <button onclick="kds.setFilter('ready')" id="filter-ready" class="kds-filter px-3.5 py-1.5 rounded-xl text-xs font-extrabold text-slate-300 hover:bg-slate-800">
+        Siap Saji (<span id="count-ready">0</span>)
+      </button>
+    </div>
+
+    <!-- Controls & Clock -->
+    <div class="flex items-center gap-2.5">
+      <button id="btn-sound" onclick="kds.toggleSound()" class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white flex items-center gap-1.5 shadow">
+        <i id="sound-icon" class="fa-solid fa-volume-high"></i>
+        <span id="sound-label">Suara Aktif</span>
+      </button>
+      <button onclick="kds.playAlarm(true)" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700" title="Tes Alarm Dapur">
+        <i class="fa-solid fa-bell"></i> Tes
+      </button>
+      <a href="/kasir" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700">
+        <i class="fa-solid fa-cash-register mr-1"></i> Kasir
+      </a>
+      <a href="/admin" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">
+        <i class="fa-solid fa-gear mr-1"></i> Admin
+      </a>
+      <div class="text-right pl-2 border-l border-slate-800 hidden md:block">
+        <div id="kds-clock" class="font-mono font-black text-base text-amber-300 leading-none">00:00:00</div>
+        <div id="kds-date" class="text-[11px] text-slate-400 mt-0.5"></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ORDERS GRID -->
+  <main class="flex-1 p-5">
+    <div id="kds-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+      <div class="col-span-full py-24 text-center text-slate-500">
+        <i class="fa-solid fa-spinner fa-spin text-4xl mb-3 text-amber-400"></i>
+        <p class="font-bold text-base">Menghubungkan ke server dapur...</p>
+      </div>
+    </div>
+  </main>
+
+  <!-- TOAST -->
+  <div id="kds-toast" class="fixed bottom-5 right-5 z-50 hidden bg-amber-400 text-slate-950 font-black text-sm px-5 py-3 rounded-2xl shadow-2xl border-2 border-amber-200"></div>
+
+  <script src="js/dapur-kds.js"></script>
+</body>
+</html>

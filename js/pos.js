@@ -18,10 +18,14 @@ class POSController {
     this.init();
     this.updateOpenBillsCount();
 
-    // Listen to store updates for live open bills badge
+    // Listen to store updates for live open bills badge & Kelola Menu sync
     store.subscribe((type) => {
       if (type === 'ORDERS_UPDATED' || type === 'DATABASE_SYNCED') {
         this.updateOpenBillsCount();
+      }
+      if (type === 'MENU_UPDATED' || type === 'DATABASE_SYNCED') {
+        this.renderCategories();
+        this.renderMenuItems();
       }
     });
   }
@@ -240,12 +244,26 @@ class POSController {
       return matchCat && matchQuery;
     });
 
+    if (menu.length === 0) {
+      container.innerHTML = `
+        <div class="col-span-full py-12 text-center text-gray-400">
+          <i class="fa-solid fa-utensils text-4xl mb-3 text-gray-300"></i>
+          <p class="font-bold text-gray-600">Belum ada menu yang diatur</p>
+          <p class="text-xs text-gray-400 mt-1">Tambahkan atau atur daftar menu di tab Kelola Menu agar tampil di sini.</p>
+          <button onclick="switchView('menu')" class="mt-4 px-4 py-2 bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow transition-all">
+            <i class="fa-solid fa-utensils mr-1.5"></i> Buka Kelola Menu
+          </button>
+        </div>
+      `;
+      return;
+    }
+
     if (filtered.length === 0) {
       container.innerHTML = `
         <div class="col-span-full py-12 text-center text-gray-400">
           <i class="fa-solid fa-utensils text-4xl mb-3 text-gray-300"></i>
           <p class="font-medium text-gray-500">Tidak ada menu yang sesuai</p>
-          <p class="text-xs text-gray-400 mt-1">Coba gunakan kata kunci pencarian lain</p>
+          <p class="text-xs text-gray-400 mt-1">Coba pilih kategori lain atau atur menu di tab Kelola Menu</p>
         </div>
       `;
       return;
@@ -253,50 +271,73 @@ class POSController {
 
     container.innerHTML = filtered.map(item => {
       const isAvailable = item.status !== 'out_of_stock';
+      const hasCustomPhoto = Boolean(item.image && item.image !== 'assets/logo.png');
       return `
-        <div class="menu-card bg-white rounded-2xl border border-gray-200/80 overflow-hidden shadow-sm flex flex-col justify-between relative group ${!isAvailable ? 'opacity-60 grayscale' : ''}">
-          <div class="relative h-36 w-full overflow-hidden bg-gray-100">
-            <img src="${item.image || 'assets/logo.png'}" 
-                 alt="${item.name}" 
-                 class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                 onerror="this.src='assets/logo.png'">
-            
+        <div class="menu-card bg-white rounded-2xl border border-gray-200/90 overflow-hidden shadow-sm flex flex-col relative group ${!isAvailable ? 'opacity-65 grayscale' : ''}">
+          <!-- Dedicated Product Photo Space -->
+          <div class="relative w-full h-36 sm:h-40 flex-shrink-0 overflow-hidden bg-gradient-to-br from-emerald-50 to-stone-100 border-b border-gray-100">
+            ${hasCustomPhoto ? `
+              <img src="${item.image}"
+                   alt="${item.name}"
+                   class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                   onerror="this.src='assets/logo.png'">
+            ` : `
+              <button type="button" onclick="event.stopPropagation(); menuAdmin.triggerQuickPhotoUpload('${item.id}')"
+                class="w-full h-full flex flex-col items-center justify-center gap-1.5 text-emerald-800/70 hover:text-emerald-900 hover:bg-emerald-50/80 transition-colors p-3"
+                title="Klik untuk upload foto produk menu ini">
+                <div class="w-11 h-11 rounded-2xl bg-white/90 border border-emerald-200 shadow-sm flex items-center justify-center text-emerald-700 text-lg">
+                  <i class="fa-solid fa-camera"></i>
+                </div>
+                <span class="text-[11px] font-extrabold text-emerald-900">Upload Foto Produk</span>
+                <span class="text-[10px] text-gray-400">Klik untuk pilih gambar</span>
+              </button>
+            `}
+
             ${item.isBestSeller ? `
               <span class="absolute top-2 left-2 bg-amber-500 text-white text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md shadow flex items-center gap-1">
                 <i class="fa-solid fa-star text-[9px]"></i> Favorit
               </span>
             ` : ''}
 
+            ${hasCustomPhoto ? `
+              <button type="button" onclick="event.stopPropagation(); menuAdmin.triggerQuickPhotoUpload('${item.id}')"
+                class="absolute top-2 right-2 bg-black/60 hover:bg-emerald-800 text-white text-[10px] font-bold px-2 py-1 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 shadow"
+                title="Ganti Foto Produk">
+                <i class="fa-solid fa-camera text-[10px]"></i> Foto
+              </button>
+            ` : ''}
+
             ${!isAvailable ? `
-              <div class="absolute inset-0 bg-black/60 flex items-center justify-center">
+              <div class="absolute inset-0 bg-black/60 flex items-center justify-center pointer-events-none">
                 <span class="bg-red-600 text-white text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">Habis</span>
               </div>
             ` : ''}
 
-            <span class="absolute bottom-2 right-2 bg-black/70 backdrop-blur-md text-white font-mono text-xs px-2 py-0.5 rounded-md">
+            <span class="absolute bottom-2 right-2 bg-black/70 backdrop-blur-md text-white font-mono text-[10px] font-bold px-2 py-0.5 rounded-md">
               ${item.code || 'MNU'}
             </span>
           </div>
 
-          <div class="p-3.5 flex-1 flex flex-col justify-between">
+          <!-- Card Body -->
+          <div class="p-3.5 flex-1 flex flex-col justify-between gap-2.5">
             <div>
-              <h4 class="font-bold text-gray-800 text-sm line-clamp-1 group-hover:text-emerald-800 transition-colors">${item.name}</h4>
-              <p class="text-xs text-gray-500 line-clamp-2 mt-1 leading-relaxed">${item.description || ''}</p>
+              <h4 class="font-extrabold text-gray-900 text-sm leading-snug line-clamp-2 group-hover:text-emerald-800 transition-colors">${item.name}</h4>
+              <p class="text-[11px] text-gray-500 line-clamp-2 mt-1 leading-relaxed">${item.description || ''}</p>
             </div>
 
-            <div class="mt-3 pt-2 border-t border-gray-100 flex items-center justify-between">
-              <div>
-                <span class="text-xs text-gray-400 block -mb-0.5">Harga</span>
-                <span class="font-extrabold text-emerald-800 text-sm sm:text-base">${Utils.formatRupiah(item.price)}</span>
+            <div class="pt-2.5 border-t border-gray-100 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <span class="text-[10px] font-semibold text-gray-400 block leading-none mb-0.5">Harga</span>
+                <span class="font-black text-emerald-800 text-sm sm:text-base leading-tight block truncate">${Utils.formatRupiah(item.price)}</span>
               </div>
 
               ${isAvailable ? `
-                <button onclick="pos.handleAddToCart('${item.id}')" 
-                  class="w-9 h-9 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white flex items-center justify-center shadow-md active:scale-95 transition-all">
+                <button onclick="pos.handleAddToCart('${item.id}')"
+                  class="w-9 h-9 flex-shrink-0 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white flex items-center justify-center shadow-md active:scale-95 transition-all">
                   <i class="fa-solid fa-plus text-sm"></i>
                 </button>
               ` : `
-                <button disabled class="w-9 h-9 rounded-xl bg-gray-200 text-gray-400 flex items-center justify-center cursor-not-allowed">
+                <button disabled class="w-9 h-9 flex-shrink-0 rounded-xl bg-gray-200 text-gray-400 flex items-center justify-center cursor-not-allowed">
                   <i class="fa-solid fa-ban text-sm"></i>
                 </button>
               `}
@@ -734,12 +775,19 @@ class POSController {
     this.showToast(`Pesanan ${savedOrder.tableNumber} dikirim ke dapur (Belum Bayar)`, 'success');
   }
 
-  // --- RECEIPT MODAL & PRINT ---
+  // --- RECEIPT MODAL & THERMAL PRINT (58mm / 76mm / 80mm) ---
   showReceiptModal(order) {
     const modal = document.getElementById('receipt-modal');
-    if (!modal) return;
+    if (!modal || !order) return;
 
     this.currentReceiptOrder = order;
+    this.receiptPaperSize = ThermalPrinter.getWidth(store.getSettings());
+    this.receiptShowLogo = ThermalPrinter.getShowLogo();
+
+    const logoToggle = document.getElementById('pos-receipt-logo-toggle');
+    if (logoToggle) logoToggle.checked = this.receiptShowLogo;
+
+    this.syncReceiptSizeButtons();
     this.renderReceiptHTML(order);
 
     modal.classList.remove('hidden');
@@ -755,112 +803,56 @@ class POSController {
     this.currentReceiptOrder = null;
   }
 
+  setReceiptPaperSize(size) {
+    this.receiptPaperSize = ThermalPrinter.setWidth(size);
+    this.syncReceiptSizeButtons();
+    if (this.currentReceiptOrder) {
+      this.renderReceiptHTML(this.currentReceiptOrder);
+    }
+  }
+
+  toggleReceiptLogo(show) {
+    this.receiptShowLogo = ThermalPrinter.setShowLogo(show);
+    if (this.currentReceiptOrder) {
+      this.renderReceiptHTML(this.currentReceiptOrder);
+    }
+  }
+
+  syncReceiptSizeButtons() {
+    const size = this.receiptPaperSize || ThermalPrinter.getWidth(store.getSettings());
+    const preset = ThermalPrinter.PRESETS[size] || ThermalPrinter.PRESETS['58mm'];
+
+    ['58mm', '76mm', '80mm'].forEach((k) => {
+      const btn = document.getElementById(`pos-size-${k}`);
+      if (!btn) return;
+      if (k === size) {
+        btn.className = 'pos-paper-btn px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-emerald-800 text-white shadow-sm';
+      } else {
+        btn.className = 'pos-paper-btn px-2.5 py-1 rounded-lg text-[11px] font-bold text-gray-600 hover:bg-white';
+      }
+    });
+
+    const hint = document.getElementById('receipt-size-hint');
+    if (hint) hint.textContent = `Kertas ${preset.pageWidth} (Area Cetak ${preset.contentWidth})`;
+    const btnSize = document.getElementById('pos-print-btn-size');
+    if (btnSize) btnSize.textContent = preset.pageWidth;
+  }
+
   renderReceiptHTML(order) {
     const container = document.getElementById('receipt-content-target');
-    if (!container) return;
-
+    if (!container || !order) return;
     const settings = store.getSettings();
-
-    container.innerHTML = `
-      <div class="text-center pb-2">
-        <img src="assets/logo.png" alt="Logo" class="w-16 h-16 mx-auto mb-1 rounded-full border border-gray-300">
-        <h3 class="font-extrabold text-sm uppercase tracking-wide">${settings.restoName || 'BUMI ABDI'}</h3>
-        <p class="text-[10px] text-gray-600">${settings.tagline || 'Asli. Gurih. Berkah.'}</p>
-        <p class="text-[10px] text-gray-500">${settings.address || ''}</p>
-        <p class="text-[10px] text-gray-500">Telp: ${settings.phone || '-'}</p>
-      </div>
-
-      <div class="receipt-divider"></div>
-
-      <div class="text-[10px] flex justify-between">
-        <span>No: <strong>${order.id}</strong></span>
-        <span>${order.tableNumber}</span>
-      </div>
-      <div class="text-[10px] flex justify-between">
-        <span>Tgl: ${Utils.formatDateTime(order.createdAt)}</span>
-        <span>Kasir: ${order.cashier || 'Kasir'}</span>
-      </div>
-      <div class="text-[10px] flex justify-between">
-        <span>Pelanggan: ${order.customerName || '-'}</span>
-        <span>(${order.orderType === 'dine_in' ? 'Dine In' : 'Take Away'})</span>
-      </div>
-
-      <div class="receipt-divider"></div>
-
-      <table class="w-full text-[11px]">
-        <tbody>
-          ${order.items.map(item => `
-            <tr>
-              <td colspan="3" class="font-bold pt-1">${item.name}</td>
-            </tr>
-            ${item.variant ? `<tr><td colspan="3" class="text-[9px] text-gray-500 pl-2">Varian: ${item.variant}</td></tr>` : ''}
-            ${item.notes ? `<tr><td colspan="3" class="text-[9px] text-gray-500 pl-2">Ket: ${item.notes}</td></tr>` : ''}
-            <tr class="pb-1 text-gray-700">
-              <td class="w-1/2 pl-2">${item.qty} x ${Utils.formatRupiah(item.price)}</td>
-              <td class="text-right font-semibold">${Utils.formatRupiah(item.price * item.qty)}</td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
-
-      <div class="receipt-divider"></div>
-
-      <div class="text-[11px] space-y-1">
-        <div class="flex justify-between">
-          <span>Subtotal:</span>
-          <span>${Utils.formatRupiah(order.subtotal)}</span>
-        </div>
-        ${order.discount > 0 ? `
-          <div class="flex justify-between text-red-600">
-            <span>Diskon:</span>
-            <span>-${Utils.formatRupiah(order.discount)}</span>
-          </div>
-        ` : ''}
-        ${order.tax > 0 ? `
-          <div class="flex justify-between">
-            <span>PB1 (Pajak):</span>
-            <span>${Utils.formatRupiah(order.tax)}</span>
-          </div>
-        ` : ''}
-        ${order.service > 0 ? `
-          <div class="flex justify-between">
-            <span>Service:</span>
-            <span>${Utils.formatRupiah(order.service)}</span>
-          </div>
-        ` : ''}
-        <div class="receipt-double-divider"></div>
-        <div class="flex justify-between font-extrabold text-xs">
-          <span>TOTAL:</span>
-          <span>${Utils.formatRupiah(order.total)}</span>
-        </div>
-        <div class="flex justify-between text-[10px]">
-          <span>Metode: ${order.paymentMethod ? order.paymentMethod.toUpperCase() : 'CASH'}</span>
-          <span>Bayar: ${Utils.formatRupiah(order.paidAmount || order.total)}</span>
-        </div>
-        <div class="flex justify-between text-[10px]">
-          <span>Kembalian:</span>
-          <span>${Utils.formatRupiah(order.changeAmount || 0)}</span>
-        </div>
-      </div>
-
-      <div class="receipt-divider"></div>
-
-      <div class="text-center text-[10px] text-gray-600 pt-1 space-y-1">
-        <p class="font-medium whitespace-pre-line">${settings.footerReceipt || 'Terima kasih atas kunjungan Anda!'}</p>
-        <p class="text-[9px] text-gray-400">Powered by BUMI ABDI POS</p>
-      </div>
-    `;
+    const size = this.receiptPaperSize || ThermalPrinter.getWidth(settings);
+    const showLogo = this.receiptShowLogo !== undefined ? this.receiptShowLogo : ThermalPrinter.getShowLogo();
+    ThermalPrinter.renderPreview(container, order, settings, size, showLogo);
   }
 
   printThermalReceipt() {
     if (!this.currentReceiptOrder) return;
-    
-    // Set class to body to trigger CSS @media print visibility
-    document.body.classList.add('printing-receipt');
-    window.print();
-    setTimeout(() => {
-      document.body.classList.remove('printing-receipt');
-    }, 1000);
+    const settings = store.getSettings();
+    const size = this.receiptPaperSize || ThermalPrinter.getWidth(settings);
+    const showLogo = this.receiptShowLogo !== undefined ? this.receiptShowLogo : ThermalPrinter.getShowLogo();
+    ThermalPrinter.print(this.currentReceiptOrder, settings, size, showLogo);
   }
 
   shareWhatsAppReceipt() {

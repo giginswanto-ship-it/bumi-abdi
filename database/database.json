@@ -13,16 +13,108 @@
     "totalTables": 20
   },
   "categories": [
-    { "id": "all", "name": "Semua Menu", "icon": "fa-utensils" },
-    { "id": "ayam", "name": "Ayam Goreng Kampung", "icon": "fa-drumstick-bite" },
-    { "id": "paket", "name": "Paket Komplit", "icon": "fa-box-open" },
-    { "id": "bebek_ikan", "name": "Bebek & Ikan", "icon": "fa-fish" },
-    { "id": "sayur_sup", "name": "Sayur & Sup", "icon": "fa-bowl-rice" },
-    { "id": "sambal", "name": "Aneka Sambal Khas", "icon": "fa-pepper-hot" },
-    { "id": "pelengkap", "name": "Nasi & Pelengkap", "icon": "fa-cheese" },
-    { "id": "minuman", "name": "Minuman Segar", "icon": "fa-glass-water" }
+    {
+      "id": "all",
+      "name": "Semua Menu",
+      "icon": "fa-utensils"
+    },
+    {
+      "id": "camilan",
+      "name": "Camilan",
+      "icon": "fa-cookie-bite"
+    },
+    {
+      "id": "ayam",
+      "name": "Ayam Goreng",
+      "icon": "fa-drumstick-bite"
+    },
+    {
+      "id": "paket",
+      "name": "Paket Komplit",
+      "icon": "fa-box-open"
+    },
+    {
+      "id": "bebek_ikan",
+      "name": "Bebek & Ikan",
+      "icon": "fa-fish"
+    },
+    {
+      "id": "sayur_sup",
+      "name": "Sayur & Sup",
+      "icon": "fa-bowl-rice"
+    },
+    {
+      "id": "sambal",
+      "name": "Aneka Sambal Khas",
+      "icon": "fa-pepper-hot"
+    },
+    {
+      "id": "sate",
+      "name": "Sate",
+      "icon": "fa-fire"
+    },
+    {
+      "id": "pelengkap",
+      "name": "Nasi dan Pelengkap",
+      "icon": "fa-cheese"
+    },
+    {
+      "id": "minuman",
+      "name": "Minuman",
+      "icon": "fa-glass-water"
+    }
   ],
   "menu": [
+    {
+      "id": "m_seed_tahu_susu",
+      "code": "CML-01",
+      "name": "Tahu Susu",
+      "category": "camilan",
+      "price": 15000,
+      "cost": 7000,
+      "description": "Renyah di luar, super lembut & creamy di dalam, tanpa pengawet.",
+      "image": "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80",
+      "status": "available",
+      "isBestSeller": true,
+      "variants": [
+        "Original (Isi 6)",
+        "Original (Isi 10)",
+        "Plus Cabai Rawit"
+      ]
+    },
+    {
+      "id": "m_seed_jukut_goreng",
+      "code": "SYR-00",
+      "name": "Sayuran Jukut Goreng",
+      "category": "sayur_sup",
+      "price": 14000,
+      "cost": 6000,
+      "description": "Selada air segar yang digoreng garing krispi dan gurih.",
+      "image": "https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=600&q=80",
+      "status": "available",
+      "isBestSeller": true,
+      "variants": [
+        "Gurih Original",
+        "Tabur Bawang Goreng"
+      ]
+    },
+    {
+      "id": "m_seed_es_cendol",
+      "code": "MNM-00",
+      "name": "Es Cendol Gula Aren",
+      "category": "minuman",
+      "price": 14000,
+      "cost": 5500,
+      "description": "Cendol pandan kenyal dengan santan segar dan gula aren asli.",
+      "image": "https://images.unsplash.com/photo-1589733955941-5eeaf752f6dd?auto=format&fit=crop&w=600&q=80",
+      "status": "available",
+      "isBestSeller": true,
+      "variants": [
+        "Es Normal",
+        "Sedikit Es",
+        "Tanpa Es"
+      ]
+    },
     {
       "id": "m1",
       "code": "AGK-01",
@@ -34,7 +126,10 @@
       "image": "https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?auto=format&fit=crop&w=600&q=80",
       "status": "available",
       "isBestSeller": true,
-      "variants": ["Paha Bawah + Atas", "Dada + Sayap"]
+      "variants": [
+        "Paha Bawah + Atas",
+        "Dada + Sayap"
+      ]
     },
     {
       "id": "m2",
@@ -47,7 +142,10 @@
       "image": "https://images.unsplash.com/photo-1569058242253-92a9c755a0ec?auto=format&fit=crop&w=600&q=80",
       "status": "available",
       "isBestSeller": true,
-      "variants": ["Paha", "Dada"]
+      "variants": [
+        "Paha",
+        "Dada"
+      ]
     },
     {
       "id": "m3",
@@ -60,7 +158,10 @@
       "image": "https://images.unsplash.com/photo-1598515214211-89d3c73ae83b?auto=format&fit=crop&w=600&q=80",
       "status": "available",
       "isBestSeller": false,
-      "variants": ["Paha", "Dada"]
+      "variants": [
+        "Paha",
+        "Dada"
+      ]
     },
     {
       "id": "m4",
@@ -73,7 +174,11 @@
       "image": "https://images.unsplash.com/photo-1587593810167-a84920ea0781?auto=format&fit=crop&w=600&q=80",
       "status": "available",
       "isBestSeller": true,
-      "variants": ["Goreng Gurih", "Goreng Kremes", "Bakar Madu"]
+      "variants": [
+        "Goreng Gurih",
+        "Goreng Kremes",
+        "Bakar Madu"
+      ]
     },
     {
       "id": "m5",
@@ -86,7 +191,10 @@
       "image": "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80",
       "status": "available",
       "isBestSeller": true,
-      "variants": ["Paha", "Dada"]
+      "variants": [
+        "Paha",
+        "Dada"
+      ]
     },
     {
       "id": "m6",
@@ -99,7 +207,10 @@
       "image": "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=600&q=80",
       "status": "available",
       "isBestSeller": true,
-      "variants": ["Paha", "Dada"]
+      "variants": [
+        "Paha",
+        "Dada"
+      ]
     },
     {
       "id": "m7",
@@ -112,7 +223,11 @@
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=600&q=80",
       "status": "available",
       "isBestSeller": true,
-      "variants": ["Goreng Kremes", "Bakar Madu", "Campur 2 Goreng 2 Bakar"]
+      "variants": [
+        "Goreng Kremes",
+        "Bakar Madu",
+        "Campur 2 Goreng 2 Bakar"
+      ]
     },
     {
       "id": "m8",
@@ -125,7 +240,10 @@
       "image": "https://images.unsplash.com/photo-1514944298352-870d03223004?auto=format&fit=crop&w=600&q=80",
       "status": "available",
       "isBestSeller": false,
-      "variants": ["Paha", "Dada"]
+      "variants": [
+        "Paha",
+        "Dada"
+      ]
     },
     {
       "id": "m9",
@@ -138,7 +256,11 @@
       "image": "https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?auto=format&fit=crop&w=600&q=80",
       "status": "available",
       "isBestSeller": false,
-      "variants": ["Goreng Kering", "Bakar Jimbaran", "Asam Manis"]
+      "variants": [
+        "Goreng Kering",
+        "Bakar Jimbaran",
+        "Asam Manis"
+      ]
     },
     {
       "id": "m10",
@@ -151,7 +273,11 @@
       "image": "https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=600&q=80",
       "status": "available",
       "isBestSeller": false,
-      "variants": ["Bakar Kecap", "Bakar Bumbu Rujak", "Goreng Kering"]
+      "variants": [
+        "Bakar Kecap",
+        "Bakar Bumbu Rujak",
+        "Goreng Kering"
+      ]
     },
     {
       "id": "m11",
@@ -177,7 +303,11 @@
       "image": "https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=600&q=80",
       "status": "available",
       "isBestSeller": false,
-      "variants": ["Pedas Sedang", "Ekstra Pedas", "Tidak Pedas"]
+      "variants": [
+        "Pedas Sedang",
+        "Ekstra Pedas",
+        "Tidak Pedas"
+      ]
     },
     {
       "id": "m13",
@@ -203,7 +333,11 @@
       "image": "https://images.unsplash.com/photo-1596040033229-a9821ebd058d?auto=format&fit=crop&w=600&q=80",
       "status": "available",
       "isBestSeller": true,
-      "variants": ["Level 1 (Sedang)", "Level 2 (Pedas)", "Level 3 (Super Pedas)"]
+      "variants": [
+        "Level 1 (Sedang)",
+        "Level 2 (Pedas)",
+        "Level 3 (Super Pedas)"
+      ]
     },
     {
       "id": "m15",
@@ -242,7 +376,10 @@
       "image": "https://images.unsplash.com/photo-1516684732162-798a0062be99?auto=format&fit=crop&w=600&q=80",
       "status": "available",
       "isBestSeller": false,
-      "variants": ["1 Porsi Piring", "1 Bakul (4 Porsi)"]
+      "variants": [
+        "1 Porsi Piring",
+        "1 Bakul (4 Porsi)"
+      ]
     },
     {
       "id": "m18",
@@ -268,7 +405,10 @@
       "image": "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80",
       "status": "available",
       "isBestSeller": false,
-      "variants": ["Goreng Gurih", "Bacem Manis"]
+      "variants": [
+        "Goreng Gurih",
+        "Bacem Manis"
+      ]
     },
     {
       "id": "m20",
@@ -281,7 +421,10 @@
       "image": "https://images.unsplash.com/photo-1599488615731-7e5c2823ff28?auto=format&fit=crop&w=600&q=80",
       "status": "available",
       "isBestSeller": false,
-      "variants": ["Goreng", "Bakar"]
+      "variants": [
+        "Goreng",
+        "Bakar"
+      ]
     },
     {
       "id": "m21",
@@ -307,7 +450,12 @@
       "image": "https://images.unsplash.com/photo-1556679343-c7306c1976bc?auto=format&fit=crop&w=600&q=80",
       "status": "available",
       "isBestSeller": true,
-      "variants": ["Es Teh Manis", "Teh Hangat Manis", "Es Teh Tawar", "Teh Hangat Tawar"]
+      "variants": [
+        "Es Teh Manis",
+        "Teh Hangat Manis",
+        "Es Teh Tawar",
+        "Teh Hangat Tawar"
+      ]
     },
     {
       "id": "m23",
@@ -320,7 +468,10 @@
       "image": "https://images.unsplash.com/photo-1613478223719-2ab802602423?auto=format&fit=crop&w=600&q=80",
       "status": "available",
       "isBestSeller": true,
-      "variants": ["Dingin / Es", "Hangat"]
+      "variants": [
+        "Dingin / Es",
+        "Hangat"
+      ]
     },
     {
       "id": "m24",
@@ -333,7 +484,11 @@
       "image": "https://images.unsplash.com/photo-1589733955941-5eeaf752f6dd?auto=format&fit=crop&w=600&q=80",
       "status": "available",
       "isBestSeller": true,
-      "variants": ["Gula Aren", "Gula Putih", "Murni Tanpa Gula"]
+      "variants": [
+        "Gula Aren",
+        "Gula Putih",
+        "Murni Tanpa Gula"
+      ]
     },
     {
       "id": "m25",
@@ -346,7 +501,10 @@
       "image": "https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=600&q=80",
       "status": "available",
       "isBestSeller": false,
-      "variants": ["Kopi Tubruk Panas", "Es Kopi Susu Aren"]
+      "variants": [
+        "Kopi Tubruk Panas",
+        "Es Kopi Susu Aren"
+      ]
     }
   ],
   "orders": [
@@ -360,11 +518,46 @@
       "paymentStatus": "paid",
       "paymentMethod": "cash",
       "items": [
-        { "id": "m1", "name": "Ayam Goreng Kampung (Paha/Dada)", "price": 28000, "qty": 2, "variant": "Paha", "notes": "Garing" },
-        { "id": "m17", "name": "Nasi Putih Pulen Bakul", "price": 6000, "qty": 2, "variant": "1 Porsi", "notes": "" },
-        { "id": "m11", "name": "Sayur Asem Khas Bumi Abdi", "price": 12000, "qty": 1, "variant": "", "notes": "" },
-        { "id": "m14", "name": "Sambal Terasi Dadak Bumi Abdi", "price": 6000, "qty": 1, "variant": "Level 2 (Pedas)", "notes": "" },
-        { "id": "m22", "name": "Es Teh Manis Jumbo / Hangat", "price": 5000, "qty": 2, "variant": "Es Teh Manis", "notes": "" }
+        {
+          "id": "m1",
+          "name": "Ayam Goreng Kampung (Paha/Dada)",
+          "price": 28000,
+          "qty": 2,
+          "variant": "Paha",
+          "notes": "Garing"
+        },
+        {
+          "id": "m17",
+          "name": "Nasi Putih Pulen Bakul",
+          "price": 6000,
+          "qty": 2,
+          "variant": "1 Porsi",
+          "notes": ""
+        },
+        {
+          "id": "m11",
+          "name": "Sayur Asem Khas Bumi Abdi",
+          "price": 12000,
+          "qty": 1,
+          "variant": "",
+          "notes": ""
+        },
+        {
+          "id": "m14",
+          "name": "Sambal Terasi Dadak Bumi Abdi",
+          "price": 6000,
+          "qty": 1,
+          "variant": "Level 2 (Pedas)",
+          "notes": ""
+        },
+        {
+          "id": "m22",
+          "name": "Es Teh Manis Jumbo / Hangat",
+          "price": 5000,
+          "qty": 2,
+          "variant": "Es Teh Manis",
+          "notes": ""
+        }
       ],
       "subtotal": 85000,
       "discount": 0,
@@ -386,8 +579,22 @@
       "paymentStatus": "paid",
       "paymentMethod": "qris",
       "items": [
-        { "id": "m7", "name": "Paket Keluarga Berkah (4 Porsi)", "price": 155000, "qty": 1, "variant": "Goreng Kremes", "notes": "Sambal minta dipisah ya" },
-        { "id": "m24", "name": "Es Kelapa Muda Jeruk Gula Aren", "price": 16000, "qty": 2, "variant": "Gula Aren", "notes": "" }
+        {
+          "id": "m7",
+          "name": "Paket Keluarga Berkah (4 Porsi)",
+          "price": 155000,
+          "qty": 1,
+          "variant": "Goreng Kremes",
+          "notes": "Sambal minta dipisah ya"
+        },
+        {
+          "id": "m24",
+          "name": "Es Kelapa Muda Jeruk Gula Aren",
+          "price": 16000,
+          "qty": 2,
+          "variant": "Gula Aren",
+          "notes": ""
+        }
       ],
       "subtotal": 187000,
       "discount": 10000,
@@ -399,5 +606,9 @@
       "cashier": "Self Order QR",
       "origin": "customer_qr"
     }
-  ]
+  ],
+  "queueState": {
+    "date": "2026-12-22",
+    "lastNumber": 0
+  }
 }

@@ -15,7 +15,7 @@ class KDSController {
 
     // Listen to store updates
     store.subscribe((type, payload) => {
-      if (type === 'ORDERS_UPDATED') {
+      if (type === 'ORDERS_UPDATED' || type === 'DATABASE_SYNCED') {
         this.renderKDSOrders();
         this.updateHeaderBadge();
       }
