@@ -152,9 +152,12 @@
 
         <div>
           <label class="block text-xs font-extrabold text-slate-700 mb-2">Metode Pembayaran:</label>
-          <div class="grid grid-cols-3 gap-2">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <button type="button" onclick="kasir.selectMethod('cash')" id="mbtn-cash" class="pay-mbtn py-2.5 rounded-xl border-2 border-emerald-700 bg-emerald-50 text-emerald-950 font-extrabold text-xs">
               <i class="fa-solid fa-money-bill-wave block text-base mb-1"></i> Tunai
+            </button>
+            <button type="button" onclick="kasir.selectMethod('transfer')" id="mbtn-transfer" class="pay-mbtn py-2.5 rounded-xl border-2 border-stone-200 bg-white text-slate-700 font-bold text-xs">
+              <i class="fa-solid fa-building-columns block text-base mb-1"></i> Transfer
             </button>
             <button type="button" onclick="kasir.selectMethod('edc')" id="mbtn-edc" class="pay-mbtn py-2.5 rounded-xl border-2 border-stone-200 bg-white text-slate-700 font-bold text-xs">
               <i class="fa-solid fa-credit-card block text-base mb-1"></i> EDC / Kartu

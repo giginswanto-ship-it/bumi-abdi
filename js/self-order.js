@@ -16,6 +16,7 @@ class SelfOrderApp {
     this.modalItem = null;
     this.modalQty = 1;
     this.activeOrder = null;
+    this.notifiedEvents = new Set();
     this.qrisTimerInterval = null;
     this.pollInterval = null;
     this.sse = null;
@@ -119,19 +120,7 @@ class SelfOrderApp {
         try {
           const order = JSON.parse(e.data);
           if (this.activeOrder && (order.id === this.activeOrder.id || order.orderCode === this.activeOrder.orderCode)) {
-            const prevStatus = this.activeOrder.orderStatus;
-            const prevKitchen = this.activeOrder.kitchenStatus;
-            this.activeOrder = order;
-            this.renderOrderStatusScreen();
-            this.updateActiveOrderBadge();
-
-            if (prevStatus !== 'CONFIRMED' && order.orderStatus === 'CONFIRMED') {
-              this.playChime();
-              this.showToast(`Pembayaran Lunas! Nomor Antrean Anda: ${order.queueNumber}`);
-            } else if (prevKitchen !== 'ready' && order.kitchenStatus === 'ready') {
-              this.playChime();
-              this.showToast(`Pesanan ${order.queueNumber} Siap Disajikan!`);
-            }
+            this.applyOrderUpdate(order);
           }
         } catch {}
       };
@@ -140,6 +129,72 @@ class SelfOrderApp {
       this.sse.addEventListener('KITCHEN_STATUS_UPDATED', handleOrderEvent);
       this.sse.addEventListener('ORDER_CANCELLED', handleOrderEvent);
     } catch {}
+  }
+
+  requestPhoneNotificationPermission() {
+    try {
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
+      }
+    } catch {}
+  }
+
+  sendPhoneNotification(title, body) {
+    // 1. Vibrate phone if supported (Android)
+    try {
+      if ('vibrate' in navigator) {
+        navigator.vibrate([200, 100, 200, 100, 300]);
+      }
+    } catch {}
+
+    // 2. Audible chime
+    this.playChime();
+
+    // 3. In-app toast banner
+    this.showToast(`${title} — ${body}`);
+
+    // 4. Native OS / Browser Notification Banner on HP
+    try {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification(title, {
+          body,
+          icon: 'assets/logo.png',
+          badge: 'assets/logo.png',
+          vibrate: [200, 100, 200]
+        });
+      }
+    } catch {}
+  }
+
+  applyOrderUpdate(newOrder) {
+    const prev = this.activeOrder;
+    const prevStatus = prev ? prev.orderStatus : null;
+    const prevKitchen = prev ? prev.kitchenStatus : null;
+
+    this.activeOrder = newOrder;
+    this.renderOrderStatusScreen();
+    this.updateActiveOrderBadge();
+
+    const confirmedKey = `confirmed:${newOrder.id}`;
+    if (prevStatus !== 'CONFIRMED' && newOrder.orderStatus === 'CONFIRMED' && !this.notifiedEvents.has(confirmedKey)) {
+      this.notifiedEvents.add(confirmedKey);
+      this.openActiveOrderView();
+      this.sendPhoneNotification(
+        `Nomor Antrean Anda: ${newOrder.queueNumber}`,
+        `Pembayaran lunas (${(newOrder.paymentMethod || 'LUNAS').toUpperCase()})! Pesanan ${newOrder.tableNumber} sedang diproses dapur.`
+      );
+      return;
+    }
+
+    const readyKey = `ready:${newOrder.id}`;
+    if (prevKitchen !== 'ready' && newOrder.kitchenStatus === 'ready' && !this.notifiedEvents.has(readyKey)) {
+      this.notifiedEvents.add(readyKey);
+      this.openActiveOrderView();
+      this.sendPhoneNotification(
+        `Pesanan ${newOrder.queueNumber} Siap Disajikan!`,
+        `Hidangan untuk ${newOrder.tableNumber} sudah matang dan segera diantar.`
+      );
+    }
   }
 
   startPollingFallback() {
@@ -178,10 +233,8 @@ class SelfOrderApp {
           data.order.orderStatus !== this.activeOrder.orderStatus ||
           data.order.kitchenStatus !== this.activeOrder.kitchenStatus ||
           data.order.queueNumber !== this.activeOrder.queueNumber;
-        this.activeOrder = data.order;
         if (changed) {
-          this.renderOrderStatusScreen();
-          this.updateActiveOrderBadge();
+          this.applyOrderUpdate(data.order);
         }
       }
     } catch {}
@@ -492,6 +545,7 @@ class SelfOrderApp {
 
   openPaymentChoice() {
     if (this.cart.length === 0) return;
+    this.requestPhoneNotificationPermission();
     const { total } = this.getTotals();
     document.getElementById('pay-choice-total').textContent = this.formatRupiah(total);
     document.getElementById('pay-error-msg').classList.add('hidden');
@@ -703,11 +757,7 @@ class SelfOrderApp {
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || 'Konfirmasi gagal');
 
-      this.activeOrder = data.order;
-      this.playChime();
-      this.renderOrderStatusScreen();
-      this.updateActiveOrderBadge();
-      this.showToast(`Lunas! Nomor Antrean Anda: ${data.order.queueNumber}`);
+      this.applyOrderUpdate(data.order);
     } catch (err) {
       this.showToast(err.message || 'Gagal konfirmasi QRIS');
     } finally {

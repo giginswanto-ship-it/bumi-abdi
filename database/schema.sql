@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS orders (
     payment_status VARCHAR(20) NOT NULL DEFAULT 'unpaid'
         CHECK (payment_status IN ('unpaid', 'paid', 'expired', 'refunded')),
     payment_method VARCHAR(30) NOT NULL DEFAULT 'qris'
-        CHECK (payment_method IN ('qris', 'cashier', 'cash', 'edc')),
+        CHECK (payment_method IN ('qris', 'cashier', 'cash', 'transfer', 'edc')),
     kitchen_status VARCHAR(20)
         CHECK (kitchen_status IN ('waiting', 'cooking', 'ready', 'completed')),
     subtotal INTEGER NOT NULL DEFAULT 0,
