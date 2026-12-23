@@ -17,10 +17,23 @@ class DapurKDS {
 
   async init() {
     this.startClock();
+    await this.loadRestaurantInfo();
     await this.fetchOrders();
     this.connectSSE();
     setInterval(() => this.fetchOrders(), 4000);
     setInterval(() => this.updateTimers(), 1000);
+  }
+
+  async loadRestaurantInfo() {
+    try {
+      const res = await fetch('/api/server-info', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        const r = data.restaurant || {};
+        const name = r.name || r.restoName;
+        if (name) document.title = `Layar Dapur (KDS) - ${name}`;
+      }
+    } catch {}
   }
 
   startClock() {
@@ -42,8 +55,8 @@ class DapurKDS {
       const data = await res.json();
       const incoming = Array.isArray(data.orders) ? data.orders : [];
 
-      // Sort oldest confirmed first (FIFO for kitchen)
-      incoming.sort((a, b) => new Date(a.confirmedAt || a.createdAt) - new Date(b.confirmedAt || b.createdAt));
+      // Sort oldest incoming customer order first (strict FIFO order)
+      incoming.sort((a, b) => new Date(a.createdAt || a.confirmedAt) - new Date(b.createdAt || b.confirmedAt));
 
       let hasNewOrder = false;
       if (this.initialLoaded) {
@@ -98,6 +111,13 @@ class DapurKDS {
 
       es.addEventListener('KITCHEN_STATUS_UPDATED', () => this.fetchOrders());
       es.addEventListener('ORDER_CANCELLED', () => this.fetchOrders());
+      es.addEventListener('SETTINGS_UPDATED', (e) => {
+        try {
+          const r = JSON.parse(e.data);
+          const name = r && (r.name || r.restoName);
+          if (name) document.title = `Layar Dapur (KDS) - ${name}`;
+        } catch {}
+      });
     } catch {}
   }
 
@@ -162,11 +182,15 @@ class DapurKDS {
       return;
     }
 
+    const queueRankById = new Map(this.orders.map((ord, i) => [ord.id, i + 1]));
+
     grid.innerHTML = list.map((o) => {
       const ks = this.getKitchenStatus(o);
       const startIso = o.confirmedAt || o.createdAt;
       const elapsed = this.formatElapsed(startIso);
       const isHighlight = this.highlightedIds.has(o.id);
+      const activeRank = queueRankById.get(o.id) || 1;
+      const displayQueue = o.queueNumber || `A-${String(activeRank).padStart(3, '0')}`;
 
       const headerStyle =
         ks === 'waiting' ? 'bg-amber-500 text-slate-950' :
@@ -190,10 +214,10 @@ class DapurKDS {
              </button>`
           : ks === 'cooking'
           ? `<button onclick="kds.updateStatus('${o.id}', 'ready')" class="w-full py-3.5 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm rounded-xl shadow-lg active:scale-95 transition flex items-center justify-center gap-2">
-               <i class="fa-solid fa-bell-concierge"></i> SELESAI / SIAP SAJI
+               <i class="fa-solid fa-bell-concierge"></i> SIAP SAJI (CHEF)
              </button>`
-          : `<button onclick="kds.updateStatus('${o.id}', 'completed')" class="w-full py-3.5 bg-slate-700 hover:bg-slate-600 text-white font-black text-sm rounded-xl shadow active:scale-95 transition flex items-center justify-center gap-2">
-               <i class="fa-solid fa-check-double"></i> SUDAH DIANTAR (ARSIP)
+          : `<button onclick="kds.updateStatus('${o.id}', 'completed')" class="w-full py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-black text-sm rounded-xl shadow-lg active:scale-95 transition flex items-center justify-center gap-2">
+               <i class="fa-solid fa-check-double"></i> SIAP SAJI • SELESAI DIANTAR (WAITRESS)
              </button>`;
 
       return `
@@ -201,8 +225,9 @@ class DapurKDS {
           <!-- Card Header -->
           <div class="${headerStyle} px-4 py-3 flex items-center justify-between gap-2">
             <div>
-              <div class="flex items-center gap-2">
-                <span class="font-black text-3xl tracking-tight leading-none">${this.escapeHtml(o.queueNumber || 'POS')}</span>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-black text-3xl tracking-tight leading-none">${this.escapeHtml(displayQueue)}</span>
+                <span class="text-[11px] font-black uppercase px-2 py-0.5 rounded-md bg-slate-950/30 border border-white/20">Urutan #${activeRank}</span>
                 <span class="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-black/20">${statusLabel}</span>
               </div>
               <div class="font-extrabold text-sm mt-1 flex items-center gap-1.5">
@@ -269,7 +294,43 @@ class DapurKDS {
     });
   }
 
-  async updateStatus(orderId, kitchenStatus) {
+  async updateStatus(orderId, kitchenStatus, force = false) {
+    if (kitchenStatus === 'cooking' && !force) {
+      const target = this.orders.find((o) => o.id === orderId);
+      const waitingSorted = this.orders
+        .filter((o) => this.getKitchenStatus(o) === 'waiting')
+        .sort((a, b) => new Date(a.createdAt || a.confirmedAt) - new Date(b.createdAt || b.confirmedAt));
+
+      if (target && waitingSorted.length > 0 && waitingSorted[0].id !== orderId) {
+        const earliest = waitingSorted[0];
+        this.pendingQueueWarn = { chosenId: orderId, earliestId: earliest.id };
+        this.highlightedIds.add(earliest.id);
+        this.render();
+        this.playAlarm(true);
+
+        const chosenQ = target.queueNumber || target.tableNumber;
+        const earliestQ = earliest.queueNumber || earliest.tableNumber;
+        this.showToast(`PERINGATAN: Kerjakan Antrian ${earliestQ} (${earliest.tableNumber}) terlebih dahulu!`);
+
+        const modal = document.getElementById('dapur-queue-warning-modal');
+        const chosenEl = document.getElementById('dapur-warn-chosen');
+        const earlierEl = document.getElementById('dapur-warn-earlier');
+        const btnEl = document.getElementById('dapur-warn-earliest-btn');
+        const forceEl = document.getElementById('dapur-warn-force-btn');
+        if (chosenEl) chosenEl.textContent = `Antrian ${chosenQ} (${target.tableNumber})`;
+        if (earlierEl) {
+          earlierEl.textContent = `Antrian ${earliestQ} • ${earliest.tableNumber} (${earliest.customerName || 'Tamu'}) — Masuk ${new Date(earliest.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`;
+        }
+        if (btnEl) btnEl.textContent = `Kerjakan Antrian ${earliestQ} (${earliest.tableNumber}) Dulu`;
+        if (forceEl) forceEl.textContent = `Tetap kerjakan Antrian ${chosenQ} (prioritas khusus)`;
+        if (modal) {
+          modal.classList.remove('hidden');
+          modal.classList.add('flex');
+        }
+        return;
+      }
+    }
+
     try {
       const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/kitchen-status`, {
         method: 'PATCH',
@@ -282,6 +343,26 @@ class DapurKDS {
     } catch (err) {
       this.showToast(err.message || 'Gagal memperbarui status');
     }
+  }
+
+  closeQueueWarning() {
+    const modal = document.getElementById('dapur-queue-warning-modal');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+  }
+
+  cookEarliestFromWarning() {
+    const st = this.pendingQueueWarn;
+    this.closeQueueWarning();
+    if (st && st.earliestId) this.updateStatus(st.earliestId, 'cooking', true);
+  }
+
+  forceCookFromWarning() {
+    const st = this.pendingQueueWarn;
+    this.closeQueueWarning();
+    if (st && st.chosenId) this.updateStatus(st.chosenId, 'cooking', true);
   }
 
   toggleSound() {

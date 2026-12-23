@@ -8,7 +8,8 @@ class AppStore {
     this.STORAGE_KEYS = {
       MENU: 'bumi_abdi_menu_v1',
       ORDERS: 'bumi_abdi_orders_v1',
-      SETTINGS: 'bumi_abdi_settings_v1'
+      SETTINGS: 'bumi_abdi_settings_v1',
+      EXPENSES: 'bumi_abdi_expenses_v1'
     };
 
     this.channel = null;
@@ -39,6 +40,10 @@ class AppStore {
         this.notifyListeners('ORDERS_UPDATED', this.getOrders());
       } else if (e.key === this.STORAGE_KEYS.MENU) {
         this.notifyListeners('MENU_UPDATED', this.getMenu());
+      } else if (e.key === this.STORAGE_KEYS.EXPENSES) {
+        this.notifyListeners('EXPENSES_UPDATED', this.getExpenses());
+      } else if (e.key === this.STORAGE_KEYS.SETTINGS) {
+        this.notifyListeners('SETTINGS_UPDATED', this.getSettings());
       }
     });
   }
@@ -72,6 +77,24 @@ class AppStore {
           }
         });
 
+        es.addEventListener('SETTINGS_UPDATED', (e) => {
+          const raw = JSON.parse(e.data);
+          if (raw && typeof raw === 'object') {
+            const normalized = this.normalizeSettings(raw);
+            localStorage.setItem(this.STORAGE_KEYS.SETTINGS, JSON.stringify(normalized));
+            if (normalized.printerWidth) localStorage.setItem('bumi_abdi_printer_width', normalized.printerWidth);
+            this.notifyListeners('SETTINGS_UPDATED', normalized);
+          }
+        });
+
+        es.addEventListener('EXPENSES_UPDATED', (e) => {
+          const expenses = JSON.parse(e.data);
+          if (Array.isArray(expenses)) {
+            localStorage.setItem(this.STORAGE_KEYS.EXPENSES, JSON.stringify(expenses));
+            this.notifyListeners('EXPENSES_UPDATED', expenses);
+          }
+        });
+
         es.addEventListener('DATABASE_UPDATED', (e) => {
           const db = JSON.parse(e.data);
           if (Array.isArray(db.menu)) {
@@ -79,7 +102,16 @@ class AppStore {
             this.notifyListeners('MENU_UPDATED', db.menu);
           }
           if (Array.isArray(db.orders)) localStorage.setItem(this.STORAGE_KEYS.ORDERS, JSON.stringify(db.orders));
-          if (db.restaurant) localStorage.setItem(this.STORAGE_KEYS.SETTINGS, JSON.stringify(db.restaurant));
+          if (Array.isArray(db.expenses)) {
+            localStorage.setItem(this.STORAGE_KEYS.EXPENSES, JSON.stringify(db.expenses));
+            this.notifyListeners('EXPENSES_UPDATED', db.expenses);
+          }
+          if (db.restaurant) {
+            const normalized = this.normalizeSettings(db.restaurant);
+            localStorage.setItem(this.STORAGE_KEYS.SETTINGS, JSON.stringify(normalized));
+            if (normalized.printerWidth) localStorage.setItem('bumi_abdi_printer_width', normalized.printerWidth);
+            this.notifyListeners('SETTINGS_UPDATED', normalized);
+          }
           this.notifyListeners('DATABASE_SYNCED', db);
         });
       }
@@ -125,10 +157,17 @@ class AppStore {
           this.notifyListeners('MENU_UPDATED', db.menu);
         }
         if (db.restaurant && Object.keys(db.restaurant).length > 0) {
-          localStorage.setItem(this.STORAGE_KEYS.SETTINGS, JSON.stringify(db.restaurant));
+          const normalized = this.normalizeSettings(db.restaurant);
+          localStorage.setItem(this.STORAGE_KEYS.SETTINGS, JSON.stringify(normalized));
+          if (normalized.printerWidth) localStorage.setItem('bumi_abdi_printer_width', normalized.printerWidth);
+          this.notifyListeners('SETTINGS_UPDATED', normalized);
         }
         if (Array.isArray(db.orders)) {
           localStorage.setItem(this.STORAGE_KEYS.ORDERS, JSON.stringify(db.orders));
+        }
+        if (Array.isArray(db.expenses)) {
+          localStorage.setItem(this.STORAGE_KEYS.EXPENSES, JSON.stringify(db.expenses));
+          this.notifyListeners('EXPENSES_UPDATED', db.expenses);
         }
         this.notifyListeners('DATABASE_SYNCED', db);
       }
@@ -143,7 +182,8 @@ class AppStore {
         restaurant: this.getSettings(),
         categories: window.DEFAULT_CATEGORIES || [],
         menu: this.getMenu(),
-        orders: this.getOrders()
+        orders: this.getOrders(),
+        expenses: this.getExpenses()
       };
       await fetch('/api/save-database', {
         method: 'POST',
@@ -158,6 +198,30 @@ class AppStore {
   initData() {
     if (!localStorage.getItem(this.STORAGE_KEYS.MENU)) {
       localStorage.setItem(this.STORAGE_KEYS.MENU, JSON.stringify(window.DEFAULT_MENU || []));
+    } else if (Array.isArray(window.DEFAULT_MENU) && window.DEFAULT_MENU.length > 0) {
+      // Automatically migrate legacy Unsplash placeholder images in localStorage to matching local menu photos
+      try {
+        const storedMenu = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.MENU));
+        if (Array.isArray(storedMenu)) {
+          const defaultById = new Map(window.DEFAULT_MENU.map((m) => [m.id, m]));
+          const defaultByName = new Map(window.DEFAULT_MENU.map((m) => [(m.name || '').toLowerCase(), m]));
+          let changed = false;
+          storedMenu.forEach((item) => {
+            const img = String(item.image || '');
+            const isLegacyPlaceholder = !img || img.includes('images.unsplash.com');
+            if (isLegacyPlaceholder) {
+              const def = defaultById.get(item.id) || defaultByName.get((item.name || '').toLowerCase());
+              if (def && def.image && def.image !== img) {
+                item.image = def.image;
+                changed = true;
+              }
+            }
+          });
+          if (changed) {
+            localStorage.setItem(this.STORAGE_KEYS.MENU, JSON.stringify(storedMenu));
+          }
+        }
+      } catch {}
     }
     if (!localStorage.getItem(this.STORAGE_KEYS.SETTINGS)) {
       localStorage.setItem(this.STORAGE_KEYS.SETTINGS, JSON.stringify(window.DEFAULT_SETTINGS || {}));
@@ -165,6 +229,9 @@ class AppStore {
     if (!localStorage.getItem(this.STORAGE_KEYS.ORDERS)) {
       const dummyOrders = this.createInitialDummyOrders();
       localStorage.setItem(this.STORAGE_KEYS.ORDERS, JSON.stringify(dummyOrders));
+    }
+    if (!localStorage.getItem(this.STORAGE_KEYS.EXPENSES)) {
+      localStorage.setItem(this.STORAGE_KEYS.EXPENSES, JSON.stringify([]));
     }
   }
 
@@ -298,20 +365,50 @@ class AppStore {
     this.persistToServerDatabase();
   }
 
+  getNextDailyQueueNumber(ordersList = null, refDate = new Date()) {
+    const orders = ordersList || this.getOrders();
+    const pad = (n) => String(n).padStart(2, '0');
+    const targetDay = `${refDate.getFullYear()}-${pad(refDate.getMonth() + 1)}-${pad(refDate.getDate())}`;
+
+    let maxNum = 0;
+    let todayCount = 0;
+    orders.forEach((o) => {
+      if (o.status === 'cancelled' || o.orderStatus === 'CANCELLED') return;
+      const d = new Date(o.createdAt);
+      if (Number.isNaN(d.getTime())) return;
+      const dayKey = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      if (dayKey !== targetDay) return;
+      todayCount += 1;
+      const match = String(o.queueNumber || '').match(/(\d+)$/);
+      if (match) {
+        const parsed = parseInt(match[1], 10);
+        if (parsed > maxNum) maxNum = parsed;
+      }
+    });
+
+    const nextSeq = Math.max(maxNum, todayCount) + 1;
+    return `A-${String(nextSeq).padStart(3, '0')}`;
+  }
+
   createOrder(orderData) {
     const orders = this.getOrders();
     const today = new Date();
     const pad = (n) => String(n).padStart(2, '0');
     const datePrefix = `${today.getFullYear()}${pad(today.getMonth() + 1)}${pad(today.getDate())}`;
     const seq = String(orders.length + 1).padStart(3, '0');
+    const createdAtIso = orderData.createdAt || new Date().toISOString();
+    const queueNumber = orderData.queueNumber || this.getNextDailyQueueNumber(orders, new Date(createdAtIso));
 
     const newOrder = {
       id: orderData.id || `BA-${datePrefix}-${seq}`,
-      createdAt: orderData.createdAt || new Date().toISOString(),
+      queueNumber,
+      createdAt: createdAtIso,
       customerName: orderData.customerName || 'Pelanggan',
       orderType: orderData.orderType || 'dine_in',
       tableNumber: orderData.tableNumber || 'Meja 01',
-      status: orderData.status || 'kitchen',
+      status: orderData.status || 'pending',
+      kitchenStatus: orderData.kitchenStatus || (orderData.status === 'kitchen' ? 'cooking' : orderData.status === 'ready' ? 'ready' : orderData.status === 'completed' ? 'completed' : 'waiting'),
+      orderStatus: orderData.orderStatus || (orderData.paymentStatus === 'paid' ? 'CONFIRMED' : 'MENUNGGU_BAYAR'),
       paymentStatus: orderData.paymentStatus || 'unpaid',
       paymentMethod: orderData.paymentMethod || 'cash',
       items: orderData.items || [],
@@ -338,11 +435,25 @@ class AppStore {
     const orders = this.getOrders();
     const order = orders.find(o => o.id === orderId);
     if (order) {
+      const nowIso = new Date().toISOString();
       order.status = status;
-      if (paymentStatus) order.paymentStatus = paymentStatus;
-      if (status === 'completed' && !order.completedAt) {
-        order.completedAt = new Date().toISOString();
+      if (status === 'pending') {
+        order.kitchenStatus = 'waiting';
+      } else if (status === 'kitchen') {
+        order.kitchenStatus = 'cooking';
+        if (!order.cookingAt) order.cookingAt = nowIso;
+      } else if (status === 'ready') {
+        order.kitchenStatus = 'ready';
+        if (!order.readyAt) order.readyAt = nowIso;
+      } else if (status === 'completed') {
+        order.kitchenStatus = 'completed';
+        order.orderStatus = 'COMPLETED';
+        if (!order.completedAt) order.completedAt = nowIso;
+      } else if (status === 'cancelled') {
+        order.orderStatus = 'CANCELLED';
+        order.cancelledAt = nowIso;
       }
+      if (paymentStatus) order.paymentStatus = paymentStatus;
       this.saveOrders(orders);
       return order;
     }
@@ -354,10 +465,11 @@ class AppStore {
     const order = orders.find(o => o.id === orderId);
     if (order) {
       order.paymentStatus = 'paid';
+      order.orderStatus = order.status === 'completed' ? 'COMPLETED' : 'CONFIRMED';
       order.paymentMethod = paymentMethod;
       order.paidAmount = paidAmount;
       order.changeAmount = changeAmount;
-      order.status = order.status === 'pending' ? 'kitchen' : order.status;
+      if (!order.confirmedAt) order.confirmedAt = new Date().toISOString();
       this.saveOrders(orders);
       return order;
     }
@@ -365,19 +477,96 @@ class AppStore {
   }
 
   // --- SETTINGS METHODS ---
+  normalizeSettings(raw = {}) {
+    const def = window.DEFAULT_SETTINGS || {};
+    const merged = { ...def, ...(raw || {}) };
+    const resolvedName = String(
+      (raw && (raw.restoName || raw.name)) ||
+      merged.restoName ||
+      merged.name ||
+      'AYAM GORENG KAMPUNG BUMI ABDI'
+    ).trim();
+    merged.restoName = resolvedName;
+    merged.name = resolvedName;
+    merged.taxRate = Number(merged.taxRate) || 0;
+    merged.serviceRate = Number(merged.serviceRate) || 0;
+    merged.totalTables = Math.max(1, parseInt(merged.totalTables, 10) || 20);
+    merged.printerWidth = merged.printerWidth || '58mm';
+    return merged;
+  }
+
   getSettings() {
     try {
-      return JSON.parse(localStorage.getItem(this.STORAGE_KEYS.SETTINGS)) || window.DEFAULT_SETTINGS;
+      const parsed = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.SETTINGS));
+      return this.normalizeSettings(parsed || window.DEFAULT_SETTINGS || {});
     } catch {
-      return window.DEFAULT_SETTINGS;
+      return this.normalizeSettings(window.DEFAULT_SETTINGS || {});
     }
   }
 
   saveSettings(settings) {
-    localStorage.setItem(this.STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
-    this.broadcast('SETTINGS_UPDATED', settings);
-    this.notifyListeners('SETTINGS_UPDATED', settings);
+    const normalized = this.normalizeSettings(settings);
+    localStorage.setItem(this.STORAGE_KEYS.SETTINGS, JSON.stringify(normalized));
+    if (normalized.printerWidth) {
+      localStorage.setItem('bumi_abdi_printer_width', normalized.printerWidth);
+    }
+    this.broadcast('SETTINGS_UPDATED', normalized);
+    this.notifyListeners('SETTINGS_UPDATED', normalized);
     this.persistToServerDatabase();
+  }
+
+  // --- EXPENSES (BEBAN OPERASIONAL) METHODS ---
+  getExpenses() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.EXPENSES));
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  saveExpenses(expenses) {
+    localStorage.setItem(this.STORAGE_KEYS.EXPENSES, JSON.stringify(expenses));
+    this.broadcast('EXPENSES_UPDATED', expenses);
+    this.notifyListeners('EXPENSES_UPDATED', expenses);
+    this.persistToServerDatabase();
+  }
+
+  addExpense(expenseData) {
+    const expenses = this.getExpenses();
+    const today = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const todayStr = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+    const newExpense = {
+      id: 'exp_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+      date: expenseData.date || todayStr,
+      category: expenseData.category || 'lainnya',
+      description: (expenseData.description || '').trim(),
+      amount: Math.round(Number(expenseData.amount) || 0),
+      paymentMethod: expenseData.paymentMethod || 'cash',
+      notes: (expenseData.notes || '').trim(),
+      createdAt: new Date().toISOString()
+    };
+    expenses.unshift(newExpense);
+    this.saveExpenses(expenses);
+    return newExpense;
+  }
+
+  updateExpense(id, updatedFields) {
+    const expenses = this.getExpenses();
+    const idx = expenses.findIndex(e => e.id === id);
+    if (idx !== -1) {
+      expenses[idx] = { ...expenses[idx], ...updatedFields };
+      this.saveExpenses(expenses);
+      return expenses[idx];
+    }
+    return null;
+  }
+
+  deleteExpense(id) {
+    let expenses = this.getExpenses();
+    expenses = expenses.filter(e => e.id !== id);
+    this.saveExpenses(expenses);
   }
 
   // --- DATABASE EXPORT / IMPORT ---
@@ -387,6 +576,7 @@ class AppStore {
       categories: window.DEFAULT_CATEGORIES || [],
       menu: this.getMenu(),
       orders: this.getOrders(),
+      expenses: this.getExpenses(),
       exportedAt: new Date().toISOString()
     };
     const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(db, null, 2));
@@ -403,6 +593,7 @@ class AppStore {
       if (db.menu) localStorage.setItem(this.STORAGE_KEYS.MENU, JSON.stringify(db.menu));
       if (db.restaurant) localStorage.setItem(this.STORAGE_KEYS.SETTINGS, JSON.stringify(db.restaurant));
       if (db.orders) localStorage.setItem(this.STORAGE_KEYS.ORDERS, JSON.stringify(db.orders));
+      if (Array.isArray(db.expenses)) localStorage.setItem(this.STORAGE_KEYS.EXPENSES, JSON.stringify(db.expenses));
 
       this.persistToServerDatabase();
       this.notifyListeners('DATABASE_SYNCED', db);

@@ -167,4 +167,19 @@ body {
   body.printing-qr .no-print {
     display: none !important;
   }
+
+  /* When printing Profit & Loss (Laporan Laba Rugi) */
+  body.printing-pl #printable-pl-area,
+  body.printing-pl #printable-pl-area * {
+    visibility: visible;
+  }
+  body.printing-pl #printable-pl-area {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    padding: 20px;
+    background: #fff;
+    color: #111827;
+  }
 }

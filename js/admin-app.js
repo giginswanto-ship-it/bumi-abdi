@@ -11,15 +11,20 @@ class AdminApp {
     this.searchQuery = '';
     this.categoryFilter = 'all';
     this.editingId = null;
+    this.reportSubTab = 'daily';
     this.serverBaseUrl = window.location.origin;
 
     this.init();
   }
 
   async init() {
+    this.startClock();
     const today = new Date();
     const pad = (n) => String(n).padStart(2, '0');
-    document.getElementById('report-date').value = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+    const todayStr = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+    document.getElementById('report-date').value = todayStr;
+    const expDateEl = document.getElementById('admin-exp-date');
+    if (expDateEl) expDateEl.value = todayStr;
 
     document.getElementById('admin-menu-search').addEventListener('input', (e) => {
       this.searchQuery = e.target.value.trim().toLowerCase();
@@ -36,17 +41,37 @@ class AdminApp {
     this.connectSSE();
   }
 
+  startClock() {
+    const tick = () => {
+      const now = new Date();
+      const dateEl = document.getElementById('admin-date');
+      const clockEl = document.getElementById('admin-clock');
+      if (dateEl) dateEl.textContent = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
+      if (clockEl) clockEl.textContent = now.toLocaleTimeString('id-ID') + ' WIB';
+    };
+    tick();
+    setInterval(tick, 1000);
+  }
+
+  applyRestaurantSettings(resto) {
+    if (!resto || typeof resto !== 'object') return;
+    this.restaurant = resto;
+    const name = resto.name || resto.restoName || 'BUMI ABDI RESTO';
+    document.title = `Panel Admin - ${name}`;
+    if (resto.totalTables) {
+      const tc = document.getElementById('qr-table-count');
+      if (tc) tc.value = Math.max(1, Math.min(50, parseInt(resto.totalTables, 10) || 20));
+    }
+  }
+
   async loadServerInfo() {
     try {
       const res = await fetch('/api/server-info', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         this.serverBaseUrl = data.baseUrl || window.location.origin;
-        this.restaurant = data.restaurant || {};
         document.getElementById('qr-base-url').value = this.serverBaseUrl;
-        if (this.restaurant.totalTables) {
-          document.getElementById('qr-table-count').value = Math.min(20, this.restaurant.totalTables);
-        }
+        this.applyRestaurantSettings(data.restaurant || {});
       }
     } catch {
       document.getElementById('qr-base-url').value = window.location.origin;
@@ -72,10 +97,21 @@ class AdminApp {
     try {
       const es = new EventSource('/api/events');
       es.addEventListener('MENU_UPDATED', () => this.loadMenu());
-      ['ORDER_CREATED', 'ORDER_CONFIRMED', 'KITCHEN_STATUS_UPDATED'].forEach((ev) => {
+      es.addEventListener('SETTINGS_UPDATED', (e) => {
+        try {
+          this.applyRestaurantSettings(JSON.parse(e.data));
+          if (!document.getElementById('tab-qr').classList.contains('hidden')) {
+            this.renderQrGrid();
+          }
+        } catch {
+          this.loadServerInfo();
+        }
+      });
+      ['ORDER_CREATED', 'ORDER_CONFIRMED', 'KITCHEN_STATUS_UPDATED', 'EXPENSES_UPDATED'].forEach((ev) => {
         es.addEventListener(ev, () => {
           if (!document.getElementById('tab-reports').classList.contains('hidden')) {
             this.loadDailyReport();
+            this.loadProfitLoss();
           }
         });
       });
@@ -96,7 +132,33 @@ class AdminApp {
     });
 
     if (tab === 'qr') this.renderQrGrid();
-    if (tab === 'reports') this.loadDailyReport();
+    if (tab === 'reports') {
+      this.loadDailyReport();
+      this.loadProfitLoss();
+    }
+  }
+
+  switchReportSubTab(sub) {
+    this.reportSubTab = sub === 'pl' ? 'pl' : 'daily';
+    const isPL = this.reportSubTab === 'pl';
+    document.getElementById('admin-rep-panel-daily').classList.toggle('hidden', isPL);
+    document.getElementById('admin-rep-panel-pl').classList.toggle('hidden', !isPL);
+    document.getElementById('admin-pl-period').classList.toggle('hidden', !isPL);
+
+    document.getElementById('admin-rep-sub-daily').className = isPL
+      ? 'px-3.5 py-2 rounded-lg text-xs font-bold text-slate-600 hover:bg-white'
+      : 'px-3.5 py-2 rounded-lg text-xs font-extrabold bg-emerald-900 text-white shadow-sm';
+    document.getElementById('admin-rep-sub-pl').className = isPL
+      ? 'px-3.5 py-2 rounded-lg text-xs font-extrabold bg-emerald-900 text-white shadow-sm'
+      : 'px-3.5 py-2 rounded-lg text-xs font-bold text-slate-600 hover:bg-white';
+
+    if (isPL) this.loadProfitLoss();
+    else this.loadDailyReport();
+  }
+
+  onReportFilterChange() {
+    this.loadDailyReport();
+    this.loadProfitLoss();
   }
 
   formatRupiah(n) {
@@ -200,6 +262,8 @@ class AdminApp {
       document.getElementById('f-code').value = m.code || '';
       document.getElementById('f-category').value = m.category || 'camilan';
       document.getElementById('f-price').value = m.price || 0;
+      const costEl = document.getElementById('f-cost');
+      if (costEl) costEl.value = m.cost || 0;
       document.getElementById('f-desc').value = m.description || '';
       document.getElementById('f-image').value = m.image || '';
       document.getElementById('f-variants').value = (m.variants || []).join(', ');
@@ -325,6 +389,7 @@ class AdminApp {
       code: document.getElementById('f-code').value.trim(),
       category: document.getElementById('f-category').value,
       price: Number(document.getElementById('f-price').value) || 0,
+      cost: Number(document.getElementById('f-cost')?.value) || 0,
       description: document.getElementById('f-desc').value.trim(),
       image: document.getElementById('f-image').value.trim() || 'assets/logo.png',
       variants: document.getElementById('f-variants').value.split(',').map((s) => s.trim()).filter(Boolean),
@@ -508,6 +573,135 @@ class AdminApp {
               </tr>
             `;
           }).join('');
+    } catch {}
+  }
+
+  // =========================================================================
+  // SUB-TAB 3B: LAPORAN LABA RUGI SEDERHANA (/admin)
+  // =========================================================================
+  async loadProfitLoss() {
+    const period = document.getElementById('admin-pl-period')?.value || 'today';
+    const date = document.getElementById('report-date')?.value || '';
+    try {
+      const res = await fetch(`/api/reports/profit-loss?period=${encodeURIComponent(period)}&date=${encodeURIComponent(date)}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      const s = data.summary || {};
+      const isProfit = (s.netProfit || 0) >= 0;
+      const fmtSigned = (n) => (Number(n) || 0) < 0 ? `-Rp ${Math.abs(Number(n)).toLocaleString('id-ID')}` : this.formatRupiah(n);
+
+      document.getElementById('admin-pl-revenue').textContent = this.formatRupiah(s.netRevenue || 0);
+      document.getElementById('admin-pl-cogs').textContent = this.formatRupiah(s.totalCogs || 0);
+      document.getElementById('admin-pl-expenses').textContent = this.formatRupiah(s.totalExpenses || 0);
+      document.getElementById('admin-pl-net').textContent = fmtSigned(s.netProfit || 0);
+      document.getElementById('admin-pl-net-label').textContent = isProfit ? 'Laba Bersih' : 'Rugi Bersih';
+      document.getElementById('admin-pl-margin').textContent = `Margin ${s.netMarginPct || 0}%`;
+
+      const netCard = document.getElementById('admin-pl-net-card');
+      const netVal = document.getElementById('admin-pl-net');
+      const netLbl = document.getElementById('admin-pl-net-label');
+      if (netCard) {
+        netCard.className = isProfit
+          ? 'bg-emerald-50 rounded-2xl p-4 border-2 border-emerald-200 shadow-sm'
+          : 'bg-rose-50 rounded-2xl p-4 border-2 border-rose-200 shadow-sm';
+      }
+      if (netVal) netVal.className = isProfit ? 'font-black text-2xl text-emerald-900 mt-1' : 'font-black text-2xl text-rose-700 mt-1';
+      if (netLbl) netLbl.className = isProfit ? 'text-[11px] font-extrabold text-emerald-800 uppercase' : 'text-[11px] font-extrabold text-rose-800 uppercase';
+
+      const catLabels = {
+        bahan_baku: 'Belanja Bahan Tambahan',
+        gaji: 'Gaji & Uang Makan',
+        listrik_air_gas: 'Listrik, Air & Gas LPG',
+        sewa: 'Sewa Tempat',
+        kemasan: 'Kemasan & Perlengkapan',
+        pemasaran: 'Promosi & Pemasaran',
+        lainnya: 'Operasional Lainnya'
+      };
+
+      const expCats = data.expenseByCategory || {};
+      const expCatRows = Object.entries(expCats)
+        .filter(([, v]) => v > 0)
+        .map(([k, v]) => `<div class="flex justify-between py-1 pl-3 border-b border-dashed border-stone-200"><span>${catLabels[k] || k}</span><span class="font-bold text-rose-700">(${this.formatRupiah(v)})</span></div>`)
+        .join('');
+
+      document.getElementById('admin-pl-statement').innerHTML = `
+        <div class="space-y-1">
+          <p class="font-black text-emerald-950 bg-emerald-50 px-3 py-1.5 rounded-xl">A. PENDAPATAN USAHA (${s.paidOrderCount || 0} Nota)</p>
+          <div class="flex justify-between py-1 pl-3"><span>Penjualan Kotor</span><span class="font-bold">${this.formatRupiah(s.grossSales || 0)}</span></div>
+          <div class="flex justify-between py-1 pl-3"><span>Diskon Penjualan</span><span class="text-rose-600">${(s.totalDiscount || 0) > 0 ? `(${this.formatRupiah(s.totalDiscount)})` : 'Rp 0'}</span></div>
+          <div class="flex justify-between py-1.5 px-3 bg-stone-50 rounded-xl font-black"><span>Pendapatan Bersih</span><span class="text-emerald-900">${this.formatRupiah(s.netRevenue || 0)}</span></div>
+        </div>
+        <div class="space-y-1">
+          <p class="font-black text-amber-950 bg-amber-50 px-3 py-1.5 rounded-xl">B. HARGA POKOK PENJUALAN (HPP)</p>
+          <div class="flex justify-between py-1 pl-3"><span>Modal / HPP Menu Terjual</span><span class="font-bold text-orange-700">(${this.formatRupiah(s.totalCogs || 0)})</span></div>
+          <div class="flex justify-between py-1.5 px-3 bg-amber-50/70 rounded-xl font-black"><span>Laba Kotor (Margin ${s.grossMarginPct || 0}%)</span><span>${fmtSigned(s.grossProfit || 0)}</span></div>
+        </div>
+        <div class="space-y-1">
+          <p class="font-black text-rose-950 bg-rose-50 px-3 py-1.5 rounded-xl">C. BEBAN OPERASIONAL</p>
+          ${expCatRows || '<p class="text-slate-400 italic pl-3 py-1">Belum ada pengeluaran pada periode ini.</p>'}
+          <div class="flex justify-between py-1.5 px-3 bg-stone-50 rounded-xl font-black"><span>Total Beban Operasional</span><span class="text-rose-700">(${this.formatRupiah(s.totalExpenses || 0)})</span></div>
+        </div>
+        <div class="p-3.5 rounded-2xl ${isProfit ? 'bg-emerald-900' : 'bg-rose-700'} text-white flex justify-between items-center font-black">
+          <span>D. ${isProfit ? 'LABA BERSIH' : 'RUGI BERSIH'}</span>
+          <span class="text-lg ${isProfit ? 'text-amber-300' : 'text-white'}">${fmtSigned(s.netProfit || 0)}</span>
+        </div>
+      `;
+
+      const expList = data.expenses || [];
+      const tbody = document.getElementById('admin-pl-exp-tbody');
+      tbody.innerHTML = expList.length === 0
+        ? '<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">Belum ada catatan pengeluaran pada periode ini.</td></tr>'
+        : expList.map((e) => `
+            <tr class="border-b border-stone-100 hover:bg-stone-50">
+              <td class="px-4 py-2.5 font-mono text-slate-500">${this.escapeHtml(e.date || '-')}</td>
+              <td class="px-4 py-2.5 font-bold text-slate-700">${this.escapeHtml(catLabels[e.category] || e.category || 'Lainnya')}</td>
+              <td class="px-4 py-2.5 font-bold text-slate-800">${this.escapeHtml(e.description)}</td>
+              <td class="px-4 py-2.5 uppercase font-bold text-[11px] text-slate-500">${this.escapeHtml(e.paymentMethod || 'cash')}</td>
+              <td class="px-4 py-2.5 text-right font-black text-rose-700">${this.formatRupiah(e.amount)}</td>
+              <td class="px-4 py-2.5 text-center">
+                <button onclick="admin.deleteExpense('${e.id}')" class="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg" title="Hapus">
+                  <i class="fa-regular fa-trash-can"></i>
+                </button>
+              </td>
+            </tr>
+          `).join('');
+    } catch {}
+  }
+
+  async saveExpense(e) {
+    e.preventDefault();
+    const payload = {
+      date: document.getElementById('admin-exp-date').value,
+      category: document.getElementById('admin-exp-cat').value,
+      description: document.getElementById('admin-exp-desc').value.trim(),
+      amount: Number(document.getElementById('admin-exp-amount').value) || 0,
+      paymentMethod: document.getElementById('admin-exp-method').value
+    };
+    try {
+      const res = await fetch('/api/expenses', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Gagal menyimpan pengeluaran');
+      document.getElementById('admin-exp-desc').value = '';
+      document.getElementById('admin-exp-amount').value = '';
+      this.showToast('Pengeluaran operasional berhasil dicatat!');
+      this.loadProfitLoss();
+    } catch (err) {
+      alert(err.message || 'Gagal menyimpan pengeluaran');
+    }
+  }
+
+  async deleteExpense(id) {
+    if (!confirm('Hapus catatan pengeluaran ini?')) return;
+    try {
+      const res = await fetch(`/api/expenses/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (res.ok) {
+        this.showToast('Pengeluaran dihapus.');
+        this.loadProfitLoss();
+      }
     } catch {}
   }
 

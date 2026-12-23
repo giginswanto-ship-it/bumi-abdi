@@ -111,6 +111,20 @@ CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(order_status, kitchen_sta
 CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders(created_at);
 CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON order_items(order_id);
 
+-- 7. Tabel Catatan Pengeluaran / Beban Operasional (Untuk Laporan Laba Rugi)
+CREATE TABLE IF NOT EXISTS expenses (
+    id VARCHAR(50) PRIMARY KEY,
+    expense_date DATE NOT NULL,
+    category VARCHAR(50) NOT NULL DEFAULT 'lainnya',
+    description VARCHAR(200) NOT NULL,
+    amount INTEGER NOT NULL CHECK (amount > 0),
+    payment_method VARCHAR(30) DEFAULT 'cash',
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date);
+
 -- =========================================================================
 -- SEED DATA AWAL
 -- =========================================================================

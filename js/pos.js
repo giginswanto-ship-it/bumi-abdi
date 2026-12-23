@@ -18,7 +18,7 @@ class POSController {
     this.init();
     this.updateOpenBillsCount();
 
-    // Listen to store updates for live open bills badge & Kelola Menu sync
+    // Listen to store updates for live open bills badge, Kelola Menu & Pengaturan sync
     store.subscribe((type) => {
       if (type === 'ORDERS_UPDATED' || type === 'DATABASE_SYNCED') {
         this.updateOpenBillsCount();
@@ -26,6 +26,13 @@ class POSController {
       if (type === 'MENU_UPDATED' || type === 'DATABASE_SYNCED') {
         this.renderCategories();
         this.renderMenuItems();
+      }
+      if (type === 'SETTINGS_UPDATED' || type === 'DATABASE_SYNCED') {
+        this.initTableOptions();
+        this.renderCart();
+        if (window.ThermalPrinter) {
+          this.receiptPaperSize = ThermalPrinter.getWidth(store.getSettings());
+        }
       }
     });
   }
@@ -37,7 +44,7 @@ class POSController {
 
   updateOpenBillsCount() {
     const orders = store.getOrders();
-    const openOrders = orders.filter(o => o.paymentStatus === 'unpaid' && o.status !== 'cancelled');
+    const openOrders = orders.filter(o => o.paymentStatus === 'unpaid' && o.status !== 'cancelled' && o.orderStatus !== 'CANCELLED');
     const badge = document.getElementById('pos-open-bills-count');
     if (badge) {
       badge.innerText = openOrders.length;
@@ -50,7 +57,7 @@ class POSController {
     if (!modal || !container) return;
 
     const orders = store.getOrders();
-    const openOrders = orders.filter(o => o.paymentStatus === 'unpaid' && o.status !== 'cancelled');
+    const openOrders = orders.filter(o => o.paymentStatus === 'unpaid' && o.status !== 'cancelled' && o.orderStatus !== 'CANCELLED');
 
     if (openOrders.length === 0) {
       container.innerHTML = `
@@ -69,8 +76,9 @@ class POSController {
               <span>${order.tableNumber.replace('Meja ', '')}</span>
             </div>
             <div>
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
                 <h5 class="font-extrabold text-sm text-gray-900">${order.tableNumber} - ${order.customerName}</h5>
+                ${order.queueNumber ? `<span class="bg-emerald-100 text-emerald-900 font-mono text-[10px] font-black px-1.5 py-0.5 rounded">${order.queueNumber}</span>` : ''}
                 ${order.origin === 'customer_qr' ? '<span class="bg-amber-100 text-amber-900 text-[10px] font-bold px-1.5 py-0.5 rounded">Scan QR</span>' : ''}
               </div>
               <p class="text-xs text-gray-500 mt-0.5">${order.items.length} Menu: ${order.items.map(i => `${i.qty}x ${i.name}`).slice(0, 2).join(', ')}${order.items.length > 2 ? '...' : ''}</p>
@@ -80,8 +88,11 @@ class POSController {
 
           <div class="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
             <span class="font-extrabold text-base text-emerald-800">${Utils.formatRupiah(order.total)}</span>
-            <div class="flex gap-1.5">
-              <button onclick="pos.loadBillIntoCart('${order.id}')" class="px-3 py-2 bg-emerald-800 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow active:scale-95 transition-all flex items-center gap-1">
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="pos.cancelActiveBill('${order.id}')" class="px-3 py-2 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 hover:border-rose-600 font-bold text-xs rounded-xl active:scale-95 transition-all flex items-center gap-1">
+                <i class="fa-solid fa-ban"></i> Batal Order
+              </button>
+              <button type="button" onclick="pos.loadBillIntoCart('${order.id}')" class="px-3 py-2 bg-emerald-800 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow active:scale-95 transition-all flex items-center gap-1">
                 <i class="fa-solid fa-file-invoice-dollar"></i> Buka Bill
               </button>
             </div>
@@ -92,6 +103,32 @@ class POSController {
 
     modal.classList.remove('hidden');
     modal.classList.add('flex');
+  }
+
+  cancelActiveBill(orderId) {
+    const orders = store.getOrders();
+    const order = orders.find(o => o.id === orderId);
+    if (!order) return;
+
+    const label = `${order.tableNumber} - ${order.customerName} (${Utils.formatRupiah(order.total)})`;
+    if (!confirm(`Apakah Anda yakin ingin membatalkan order ${label}?\nPesanan akan dihapus dari tagihan meja dan antrian dapur.`)) {
+      return;
+    }
+
+    store.updateOrderStatus(orderId, 'cancelled');
+
+    if (this.activeOrderId === orderId) {
+      this.activeOrderId = null;
+      this.cart = [];
+      this.customerName = '';
+      const custInput = document.getElementById('customer-name-input');
+      if (custInput) custInput.value = '';
+      this.renderCart();
+    }
+
+    this.updateOpenBillsCount();
+    this.openActiveBillsModal();
+    this.showToast(`Order ${order.tableNumber} (${order.customerName}) berhasil dibatalkan.`, 'default');
   }
 
   closeActiveBillsModal() {
@@ -412,6 +449,7 @@ class POSController {
         code: item.code,
         name: item.name,
         price: item.price,
+        cost: Number(item.cost) || 0,
         qty: 1,
         variant: variant,
         notes: notes,
@@ -556,9 +594,23 @@ class POSController {
     const modal = document.getElementById('payment-modal');
     if (!modal) return;
 
+    this.gatewayChannel = 'qris';
+    this.gatewayRef = `GW-${Date.now().toString().slice(-6)}`;
+
     document.getElementById('modal-pay-grand-total').innerText = Utils.formatRupiah(totals.total);
-    document.getElementById('modal-pay-customer-name').innerText = this.customerName || (this.orderType === 'dine_in' ? this.tableNumber : 'Take Away');
+    document.getElementById('modal-pay-customer-name').innerText = this.customerName
+      ? `${this.orderType === 'dine_in' ? this.tableNumber : 'Take Away'} • ${this.customerName}`
+      : (this.orderType === 'dine_in' ? this.tableNumber : 'Take Away');
     document.getElementById('modal-pay-item-count').innerText = `${this.cart.reduce((a, b) => a + b.qty, 0)} Porsi`;
+
+    const modalNameInput = document.getElementById('modal-customer-name-input');
+    const nameErr = document.getElementById('modal-customer-name-error');
+    if (modalNameInput) {
+      modalNameInput.value = this.customerName || '';
+      modalNameInput.classList.remove('border-rose-500', 'ring-2', 'ring-rose-200');
+    }
+    if (nameErr) nameErr.classList.add('hidden');
+    this.backFromGatewayStep();
 
     // Setup Cash Quick Amounts
     const cashInput = document.getElementById('modal-cash-received-input');
@@ -586,9 +638,65 @@ class POSController {
     // Default to Cash tab
     this.switchPaymentTab('cash');
     this.calculateChange();
+    this.renderPosQrisCode(totals.total);
 
     modal.classList.remove('hidden');
     modal.classList.add('flex');
+
+    if (modalNameInput && !modalNameInput.value.trim()) {
+      setTimeout(() => modalNameInput.focus(), 80);
+    }
+  }
+
+  syncModalCustomerName(val) {
+    this.customerName = (val || '').trim();
+    const sidebarInput = document.getElementById('customer-name-input');
+    if (sidebarInput) sidebarInput.value = val || '';
+    const headerLabel = document.getElementById('modal-pay-customer-name');
+    if (headerLabel) {
+      const place = this.orderType === 'dine_in' ? this.tableNumber : 'Take Away';
+      headerLabel.innerText = this.customerName ? `${place} • ${this.customerName}` : place;
+    }
+    if (this.customerName) {
+      const modalNameInput = document.getElementById('modal-customer-name-input');
+      const nameErr = document.getElementById('modal-customer-name-error');
+      if (modalNameInput) modalNameInput.classList.remove('border-rose-500', 'ring-2', 'ring-rose-200');
+      if (nameErr) nameErr.classList.add('hidden');
+    }
+  }
+
+  validateModalCustomerName() {
+    const modalNameInput = document.getElementById('modal-customer-name-input');
+    const nameErr = document.getElementById('modal-customer-name-error');
+    const val = modalNameInput ? modalNameInput.value.trim() : (this.customerName || '').trim();
+    if (!val) {
+      if (nameErr) nameErr.classList.remove('hidden');
+      if (modalNameInput) {
+        modalNameInput.classList.add('border-rose-500', 'ring-2', 'ring-rose-200');
+        modalNameInput.focus();
+      }
+      return false;
+    }
+    this.customerName = val;
+    const sidebarInput = document.getElementById('customer-name-input');
+    if (sidebarInput) sidebarInput.value = val;
+    return true;
+  }
+
+  renderPosQrisCode(total) {
+    const box = document.getElementById('pos-qris-box');
+    if (!box) return;
+    box.innerHTML = '';
+    const payload = `00020101021226610014ID.CO.QRIS.WWW0215ID1029384756520458125303360540${total}5802ID5915BUMI ABDI RESTO62120108${this.gatewayRef || 'POS'}6304BUMI`;
+    if (window.QRCode) {
+      new QRCode(box, {
+        text: payload,
+        width: 140,
+        height: 140,
+        colorDark: '#064e3b',
+        colorLight: '#ffffff'
+      });
+    }
   }
 
   closePaymentModal() {
@@ -597,6 +705,7 @@ class POSController {
       modal.classList.add('hidden');
       modal.classList.remove('flex');
     }
+    this.backFromGatewayStep();
   }
 
   switchPaymentTab(method) {
@@ -633,8 +742,6 @@ class POSController {
     const change = received - totals.total;
 
     const changeEl = document.getElementById('modal-cash-change');
-    const submitBtn = document.getElementById('btn-confirm-payment');
-
     if (changeEl) {
       if (received >= totals.total) {
         changeEl.innerText = Utils.formatRupiah(change);
@@ -644,13 +751,167 @@ class POSController {
         changeEl.className = 'font-bold text-base text-rose-600';
       }
     }
+  }
 
-    if (submitBtn) {
-      submitBtn.disabled = this.selectedPaymentMethod === 'cash' && received < totals.total;
+  // OPTION 2: ORDER & BAYAR DI KASIR
+  submitOrderPayAtCashier() {
+    if (!this.validateModalCustomerName()) return;
+    const totals = this.calculateTotals();
+    const orderData = {
+      customerName: this.customerName,
+      orderType: this.orderType,
+      tableNumber: this.orderType === 'dine_in' ? this.tableNumber : 'Takeaway',
+      status: 'pending',
+      kitchenStatus: 'waiting',
+      orderStatus: 'MENUNGGU_BAYAR',
+      paymentStatus: 'unpaid',
+      paymentMethod: 'cashier',
+      items: [...this.cart],
+      subtotal: totals.subtotal,
+      discount: totals.discount,
+      tax: totals.tax,
+      service: totals.service,
+      total: totals.total,
+      paidAmount: 0,
+      changeAmount: 0,
+      cashier: 'Bayar di Kasir',
+      notes: this.orderNotes,
+      origin: 'kasir'
+    };
+
+    let savedOrder;
+    if (this.activeOrderId) {
+      const orders = store.getOrders();
+      const existing = orders.find(o => o.id === this.activeOrderId);
+      if (existing) {
+        existing.customerName = orderData.customerName;
+        existing.items = orderData.items;
+        existing.subtotal = orderData.subtotal;
+        existing.discount = orderData.discount;
+        existing.tax = orderData.tax;
+        existing.total = orderData.total;
+        store.saveOrders(orders);
+        savedOrder = existing;
+      } else {
+        savedOrder = store.createOrder(orderData);
+      }
+    } else {
+      savedOrder = store.createOrder(orderData);
+    }
+
+    this.activeOrderId = null;
+    this.closePaymentModal();
+    this.cart = [];
+    this.customerName = '';
+    const custInput = document.getElementById('customer-name-input');
+    if (custInput) custInput.value = '';
+    this.renderCart();
+    this.updateOpenBillsCount();
+
+    this.showToast(`Pesanan ${savedOrder.queueNumber || ''} (${savedOrder.customerName}) masuk dapur — Silakan bayar di kasir!`, 'success');
+  }
+
+  // OPTION 3: ORDER & BAYAR LANGSUNG (DENGAN PAYMENT GATEWAY)
+  handleDirectGatewayOrder() {
+    if (!this.validateModalCustomerName()) return;
+    const totals = this.calculateTotals();
+    const cashInput = document.getElementById('modal-cash-received-input');
+    const received = cashInput ? (parseInt(cashInput.value, 10) || 0) : 0;
+
+    if (this.selectedPaymentMethod === 'cash' && received >= totals.total) {
+      this.processPayment();
+      return;
+    }
+
+    this.openGatewayStep();
+  }
+
+  openGatewayStep() {
+    this.gatewayRef = `GW-${Date.now().toString().slice(-6)}`;
+    const refEl = document.getElementById('gw-ref-code');
+    if (refEl) refEl.innerText = this.gatewayRef;
+
+    document.getElementById('pay-step-main').classList.add('hidden');
+    document.getElementById('pay-footer-main').classList.add('hidden');
+    document.getElementById('pay-step-gateway').classList.remove('hidden');
+    document.getElementById('pay-footer-gateway').classList.remove('hidden');
+
+    const defaultChannel = this.selectedPaymentMethod === 'transfer' ? 'va' : 'qris';
+    this.selectGatewayChannel(defaultChannel);
+  }
+
+  backFromGatewayStep() {
+    const stepMain = document.getElementById('pay-step-main');
+    const footerMain = document.getElementById('pay-footer-main');
+    const stepGw = document.getElementById('pay-step-gateway');
+    const footerGw = document.getElementById('pay-footer-gateway');
+    if (stepMain) stepMain.classList.remove('hidden');
+    if (footerMain) footerMain.classList.remove('hidden');
+    if (stepGw) stepGw.classList.add('hidden');
+    if (footerGw) footerGw.classList.add('hidden');
+  }
+
+  selectGatewayChannel(channel) {
+    this.gatewayChannel = channel;
+    const totals = this.calculateTotals();
+
+    ['qris', 'ewallet', 'va'].forEach((ch) => {
+      const btn = document.getElementById(`gw-ch-${ch}`);
+      if (!btn) return;
+      if (ch === channel) {
+        btn.className = 'gw-ch-btn p-2.5 rounded-xl border-2 border-emerald-700 bg-emerald-50 text-emerald-950 text-xs font-extrabold text-center';
+      } else {
+        btn.className = 'gw-ch-btn p-2.5 rounded-xl border-2 border-gray-200 text-gray-600 text-xs font-bold text-center hover:bg-gray-50';
+      }
+    });
+
+    const box = document.getElementById('gw-detail-box');
+    if (!box) return;
+
+    if (channel === 'qris') {
+      box.innerHTML = `
+        <div id="gw-qris-canvas" class="w-40 h-40 mx-auto bg-white p-2 rounded-xl border border-gray-300 shadow-inner flex items-center justify-center"></div>
+        <p class="font-extrabold text-xs text-emerald-950">Scan QRIS Payment Gateway • ${Utils.formatRupiah(totals.total)}</p>
+        <p class="text-[11px] text-gray-500">Mendukung GoPay, OVO, DANA, ShopeePay, BCA, Mandiri, BRI, BNI</p>
+      `;
+      const qrBox = document.getElementById('gw-qris-canvas');
+      const payload = `00020101021226610014ID.CO.QRIS.WWW0215ID1029384756520458125303360540${totals.total}5802ID5915BUMI ABDI RESTO62140110${this.gatewayRef}6304BUMI`;
+      if (qrBox && window.QRCode) {
+        new QRCode(qrBox, { text: payload, width: 140, height: 140, colorDark: '#064e3b', colorLight: '#ffffff' });
+      }
+    } else if (channel === 'ewallet') {
+      box.innerHTML = `
+        <p class="font-extrabold text-xs text-emerald-950">Pilih E-Wallet Instan • ${Utils.formatRupiah(totals.total)}</p>
+        <div class="grid grid-cols-2 gap-2 pt-1 text-xs font-bold">
+          <div class="p-2.5 bg-white border border-emerald-200 rounded-xl text-emerald-900">GoPay (Siap Bayar)</div>
+          <div class="p-2.5 bg-white border border-purple-200 rounded-xl text-purple-900">OVO (Siap Bayar)</div>
+          <div class="p-2.5 bg-white border border-sky-200 rounded-xl text-sky-900">DANA (Siap Bayar)</div>
+          <div class="p-2.5 bg-white border border-orange-200 rounded-xl text-orange-900">ShopeePay (Siap Bayar)</div>
+        </div>
+        <p class="text-[11px] text-gray-500">Klik Konfirmasi Pembayaran setelah otorisasi di aplikasi E-Wallet.</p>
+      `;
+    } else {
+      const vaNumber = '8801' + String(Date.now()).slice(-10);
+      box.innerHTML = `
+        <p class="font-extrabold text-xs text-emerald-950">Virtual Account Payment Gateway • ${Utils.formatRupiah(totals.total)}</p>
+        <div class="bg-white border border-gray-200 rounded-xl p-3 font-mono text-left space-y-1 text-xs">
+          <div class="flex justify-between"><span class="text-gray-500">BCA VA:</span><strong class="text-emerald-900">3901${vaNumber.slice(-8)}</strong></div>
+          <div class="flex justify-between"><span class="text-gray-500">Mandiri VA:</span><strong class="text-emerald-900">8950${vaNumber.slice(-8)}</strong></div>
+          <div class="flex justify-between"><span class="text-gray-500">BRI / BNI VA:</span><strong class="text-emerald-900">8808${vaNumber.slice(-8)}</strong></div>
+        </div>
+        <p class="text-[11px] text-gray-500">Otomatis terverifikasi & langsung masuk antrian dapur.</p>
+      `;
     }
   }
 
+  completeGatewayPayment() {
+    if (!this.validateModalCustomerName()) return;
+    this.selectedPaymentMethod = this.gatewayChannel === 'va' ? 'transfer' : 'qris';
+    this.processPayment();
+  }
+
   processPayment() {
+    if (!this.validateModalCustomerName()) return;
     const totals = this.calculateTotals();
     let paidAmount = totals.total;
     let changeAmount = 0;
@@ -662,12 +923,14 @@ class POSController {
     }
 
     const orderData = {
-      customerName: this.customerName || (this.orderType === 'dine_in' ? `Tamu ${this.tableNumber}` : 'Pelanggan Takeaway'),
+      customerName: this.customerName,
       orderType: this.orderType,
       tableNumber: this.orderType === 'dine_in' ? this.tableNumber : 'Takeaway',
-      status: 'kitchen',
+      status: 'pending',
+      kitchenStatus: 'waiting',
+      orderStatus: 'CONFIRMED',
       paymentStatus: 'paid',
-      paymentMethod: this.selectedPaymentMethod || 'cash',
+      paymentMethod: this.selectedPaymentMethod || 'qris',
       items: [...this.cart],
       subtotal: totals.subtotal,
       discount: totals.discount,
@@ -676,7 +939,8 @@ class POSController {
       total: totals.total,
       paidAmount: paidAmount,
       changeAmount: changeAmount,
-      cashier: 'Kasir Utama',
+      cashier: this.selectedPaymentMethod === 'cash' ? 'Kasir Utama' : 'Payment Gateway',
+      transactionRef: this.gatewayRef || '',
       notes: this.orderNotes,
       origin: 'kasir'
     };
@@ -696,8 +960,8 @@ class POSController {
         existing.paidAmount = orderData.paidAmount;
         existing.changeAmount = orderData.changeAmount;
         existing.paymentStatus = 'paid';
+        existing.orderStatus = existing.status === 'completed' ? 'COMPLETED' : 'CONFIRMED';
         existing.paymentMethod = orderData.paymentMethod;
-        existing.status = existing.status === 'pending' ? 'kitchen' : existing.status;
         store.saveOrders(orders);
         finalOrder = existing;
       } else {
@@ -731,7 +995,8 @@ class POSController {
       customerName: this.customerName || `Tamu ${this.tableNumber}`,
       orderType: this.orderType,
       tableNumber: this.orderType === 'dine_in' ? this.tableNumber : 'Takeaway',
-      status: 'kitchen',
+      status: 'pending',
+      kitchenStatus: 'waiting',
       paymentStatus: 'unpaid', // Unpaid (Pay Later)
       paymentMethod: '-',
       items: [...this.cart],

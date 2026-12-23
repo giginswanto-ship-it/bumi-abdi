@@ -15,6 +15,14 @@ class QRGeneratorController {
     this.detectBaseUrl();
     this.initTableList();
     this.loadLanIpFromServer();
+
+    if (window.store && typeof store.subscribe === 'function') {
+      store.subscribe((type) => {
+        if (type === 'SETTINGS_UPDATED' || type === 'DATABASE_SYNCED') {
+          this.initTableList();
+        }
+      });
+    }
   }
 
   detectBaseUrl() {
@@ -189,13 +197,17 @@ class QRGeneratorController {
   }
 
   buildPrintableCardHTML(table, qrBoxId) {
+    const settings = (window.store && typeof store.getSettings === 'function') ? store.getSettings() : {};
+    const restoName = settings.restoName || settings.name || 'AYAM GORENG KAMPUNG BUMI ABDI';
+    const tagline = settings.tagline || 'Asli. Gurih. Berkah.';
+    const phone = settings.phone || '';
+    const address = settings.address || '';
     return `
       <div class="flex items-center gap-3 mb-3">
         <img src="assets/logo.png" alt="Logo" class="w-14 h-14 rounded-full border-2 border-emerald-800 object-cover">
         <div class="text-left">
-          <h3 class="font-extrabold text-base text-emerald-950 uppercase tracking-tight">BUMI ABDI</h3>
-          <p class="text-[11px] font-semibold text-amber-700">AYAM GORENG KAMPUNG</p>
-          <p class="text-[9px] text-gray-500 italic">Asli. Gurih. Berkah.</p>
+          <h3 class="font-extrabold text-sm text-emerald-950 uppercase tracking-tight leading-snug">${restoName}</h3>
+          <p class="text-[10px] text-amber-700 font-semibold italic mt-0.5">${tagline}</p>
         </div>
       </div>
 
@@ -215,9 +227,9 @@ class QRGeneratorController {
         </p>
       </div>
 
-      <div class="w-full mt-3 pt-2 border-t border-gray-200 flex justify-between text-[9px] text-gray-400">
-        <span>Wi-Fi: BumiAbdi_Resto</span>
-        <span>Password: berkah88</span>
+      <div class="w-full mt-3 pt-2 border-t border-gray-200 flex justify-between gap-2 text-[9px] text-gray-400">
+        <span class="truncate">${address || 'Wi-Fi: BumiAbdi_Resto'}</span>
+        <span class="flex-shrink-0">${phone || ''}</span>
       </div>
     `;
   }

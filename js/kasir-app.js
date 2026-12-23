@@ -18,6 +18,7 @@ class KasirApp {
   }
 
   async init() {
+    this.startClock();
     document.getElementById('kasir-search').addEventListener('input', (e) => {
       this.searchQuery = e.target.value.trim().toLowerCase();
       this.render();
@@ -29,12 +30,34 @@ class KasirApp {
     setInterval(() => this.fetchOrders(), 4000);
   }
 
+  startClock() {
+    const tick = () => {
+      const now = new Date();
+      const dateEl = document.getElementById('kasir-date');
+      const clockEl = document.getElementById('kasir-clock');
+      if (dateEl) dateEl.textContent = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
+      if (clockEl) clockEl.textContent = now.toLocaleTimeString('id-ID') + ' WIB';
+    };
+    tick();
+    setInterval(tick, 1000);
+  }
+
+  applyRestaurantSettings(resto) {
+    if (!resto || typeof resto !== 'object') return;
+    this.restaurant = resto;
+    const name = resto.name || resto.restoName || 'BUMI ABDI RESTO';
+    document.title = `Panel Kasir - ${name}`;
+    if (resto.printerWidth) {
+      localStorage.setItem('bumi_abdi_printer_width', resto.printerWidth);
+    }
+  }
+
   async loadRestaurantInfo() {
     try {
       const res = await fetch('/api/server-info', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
-        this.restaurant = data.restaurant || {};
+        this.applyRestaurantSettings(data.restaurant || {});
       }
     } catch {}
   }
@@ -70,6 +93,13 @@ class KasirApp {
       const es = new EventSource('/api/events');
       ['ORDER_CREATED', 'ORDER_CONFIRMED', 'KITCHEN_STATUS_UPDATED', 'ORDER_CANCELLED'].forEach((ev) => {
         es.addEventListener(ev, () => this.fetchOrders());
+      });
+      es.addEventListener('SETTINGS_UPDATED', (e) => {
+        try {
+          this.applyRestaurantSettings(JSON.parse(e.data));
+        } catch {
+          this.loadRestaurantInfo();
+        }
       });
       es.addEventListener('WAITER_CALLED', (e) => {
         try {

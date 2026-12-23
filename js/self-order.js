@@ -75,8 +75,10 @@ class SelfOrderApp {
       this.categories = Array.isArray(data.categories) ? data.categories : [];
       this.menu = Array.isArray(data.menu) ? data.menu : [];
 
-      if (this.restaurant.name) {
-        document.getElementById('resto-title').textContent = this.restaurant.name;
+      const restoName = this.restaurant.name || this.restaurant.restoName;
+      if (restoName) {
+        document.getElementById('resto-title').textContent = restoName;
+        document.title = `Pesan Mandiri QR - ${restoName}`;
       }
 
       this.renderCategories();
@@ -113,6 +115,10 @@ class SelfOrderApp {
       this.sse = new EventSource('/api/events');
 
       this.sse.addEventListener('MENU_UPDATED', () => {
+        this.loadMenu();
+      });
+
+      this.sse.addEventListener('SETTINGS_UPDATED', () => {
         this.loadMenu();
       });
 
@@ -561,17 +567,56 @@ class SelfOrderApp {
     modal.classList.remove('flex');
   }
 
+  async submitOrderFromCart(paymentMethod) {
+    if (this.cart.length === 0) return;
+    const nameInput = document.getElementById('customer-name-input');
+    const nameErr = document.getElementById('cart-name-error');
+    const orderErr = document.getElementById('cart-order-error');
+    if (nameErr) nameErr.classList.add('hidden');
+    if (orderErr) orderErr.classList.add('hidden');
+
+    const customerName = nameInput ? nameInput.value.trim() : '';
+    if (!customerName) {
+      if (nameErr) nameErr.classList.remove('hidden');
+      if (nameInput) nameInput.focus();
+      return;
+    }
+
+    this.requestPhoneNotificationPermission();
+    const btnGw = document.getElementById('btn-cart-gateway');
+    const btnCashier = document.getElementById('btn-cart-cashier');
+    if (btnGw) btnGw.disabled = true;
+    if (btnCashier) btnCashier.disabled = true;
+
+    try {
+      await this.submitOrder(paymentMethod);
+    } catch (err) {
+      if (orderErr) {
+        orderErr.textContent = err.message || 'Gagal membuat pesanan.';
+        orderErr.classList.remove('hidden');
+      }
+    } finally {
+      if (btnGw) btnGw.disabled = false;
+      if (btnCashier) btnCashier.disabled = false;
+    }
+  }
+
   async submitOrder(paymentMethod) {
     const errEl = document.getElementById('pay-error-msg');
-    errEl.classList.add('hidden');
+    const cartErrEl = document.getElementById('cart-order-error');
+    if (errEl) errEl.classList.add('hidden');
+    if (cartErrEl) cartErrEl.classList.add('hidden');
 
     const btnQris = document.getElementById('btn-pay-qris');
     const btnCashier = document.getElementById('btn-pay-cashier');
-    btnQris.disabled = true;
-    btnCashier.disabled = true;
+    if (btnQris) btnQris.disabled = true;
+    if (btnCashier) btnCashier.disabled = true;
 
     try {
-      const customerName = document.getElementById('customer-name-input').value.trim() || `Tamu ${this.tableNumber}`;
+      const customerName = document.getElementById('customer-name-input').value.trim();
+      if (!customerName) {
+        throw new Error('Mohon isi Nama Pemesan terlebih dahulu.');
+      }
       // Notice: We ONLY send menuId, qty, variant, notes — backend strictly validates & computes price!
       const payload = {
         tableNumber: this.tableNumber,
@@ -601,15 +646,22 @@ class SelfOrderApp {
       this.cart = [];
       this.renderFloatingCart();
       this.renderMenu();
+      this.closeCartModal();
       this.closePaymentChoice();
       this.updateActiveOrderBadge();
       this.openActiveOrderView();
     } catch (err) {
-      errEl.textContent = err.message || 'Terjadi kesalahan jaringan.';
-      errEl.classList.remove('hidden');
+      if (errEl) {
+        errEl.textContent = err.message || 'Terjadi kesalahan jaringan.';
+        errEl.classList.remove('hidden');
+      }
+      if (cartErrEl) {
+        cartErrEl.textContent = err.message || 'Terjadi kesalahan jaringan.';
+        cartErrEl.classList.remove('hidden');
+      }
     } finally {
-      btnQris.disabled = false;
-      btnCashier.disabled = false;
+      if (btnQris) btnQris.disabled = false;
+      if (btnCashier) btnCashier.disabled = false;
     }
   }
 

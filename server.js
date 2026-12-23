@@ -58,9 +58,12 @@ function readDatabase() {
       const raw = fs.readFileSync(DB_FILE, 'utf-8');
       const parsed = JSON.parse(raw);
       if (!parsed.restaurant) parsed.restaurant = {};
+      if (parsed.restaurant.restoName && !parsed.restaurant.name) parsed.restaurant.name = parsed.restaurant.restoName;
+      if (parsed.restaurant.name && !parsed.restaurant.restoName) parsed.restaurant.restoName = parsed.restaurant.name;
       if (!Array.isArray(parsed.categories)) parsed.categories = [];
       if (!Array.isArray(parsed.menu)) parsed.menu = [];
       if (!Array.isArray(parsed.orders)) parsed.orders = [];
+      if (!Array.isArray(parsed.expenses)) parsed.expenses = [];
       if (!parsed.queueState) {
         parsed.queueState = { date: getTodayDateString(), lastNumber: 0 };
       }
@@ -74,6 +77,7 @@ function readDatabase() {
     categories: [],
     menu: [],
     orders: [],
+    expenses: [],
     queueState: { date: getTodayDateString(), lastNumber: 0 }
   };
 }
@@ -177,7 +181,7 @@ function confirmOrderPayment(db, orderIdOrCode, opts = {}) {
   order.paymentStatus = 'paid';
   order.paymentMethod = method;
   order.kitchenStatus = 'waiting';
-  order.status = 'kitchen'; // Legacy compatibility
+  order.status = 'pending'; // Masuk ke "Semua Antrian Aktif" menunggu Chef kerjakan
   order.paidAmount = paidAmount;
   order.changeAmount = changeAmount;
   order.confirmedAt = nowIso;
@@ -244,6 +248,9 @@ const server = http.createServer(async (req, res) => {
         'X-Accel-Buffering': 'no'
       });
       res.write('event: CONNECTED\ndata: {"ok":true}\n\n');
+      const dbSnapshot = readDatabase();
+      res.write(`event: DATABASE_UPDATED\ndata: ${JSON.stringify(dbSnapshot)}\n\n`);
+      res.write(`event: MENU_UPDATED\ndata: ${JSON.stringify(dbSnapshot.menu || [])}\n\n`);
 
       const clientId = Date.now() + Math.random();
       sseClients.push({ id: clientId, res });
@@ -445,9 +452,11 @@ const server = http.createServer(async (req, res) => {
       if (body.origin === 'kasir' && body.id && Array.isArray(body.items) && body.items.length > 0 && body.paymentStatus) {
         const existingIdx = db.orders.findIndex((o) => o.id === body.id);
         const orderRecord = { ...body };
-        if (orderRecord.paymentStatus === 'paid' && !orderRecord.queueNumber) {
+        if (!orderRecord.queueNumber && (orderRecord.paymentStatus === 'paid' || orderRecord.status === 'kitchen')) {
           orderRecord.queueNumber = assignNextQueueNumber(db);
-          orderRecord.orderStatus = 'CONFIRMED';
+        }
+        if (orderRecord.paymentStatus === 'paid') {
+          orderRecord.orderStatus = orderRecord.orderStatus || 'CONFIRMED';
           orderRecord.kitchenStatus = orderRecord.kitchenStatus || 'waiting';
           orderRecord.confirmedAt = orderRecord.confirmedAt || new Date().toISOString();
         }
@@ -499,6 +508,7 @@ const server = http.createServer(async (req, res) => {
 
         // Price strictly sourced from backend database
         const unitPrice = Math.round(Number(dbItem.price) || 0);
+        const unitCost = Math.round(Number(dbItem.cost) || 0);
         const lineSubtotal = unitPrice * qty;
         subtotal += lineSubtotal;
 
@@ -509,6 +519,7 @@ const server = http.createServer(async (req, res) => {
           name: dbItem.name,
           category: dbItem.category,
           price: unitPrice,
+          cost: unitCost,
           qty,
           subtotal: lineSubtotal,
           variant: String(reqItem.variant || '').trim(),
@@ -662,7 +673,7 @@ const server = http.createServer(async (req, res) => {
         order.orderStatus = 'COMPLETED';
         if (!order.completedAt) order.completedAt = nowIso;
       } else {
-        order.status = 'kitchen';
+        order.status = 'pending';
       }
 
       writeDatabase(db);
@@ -737,6 +748,213 @@ const server = http.createServer(async (req, res) => {
     }
 
     // =========================================================================
+    // 5B. EXPENSES CRUD (/api/expenses) & SIMPLE PROFIT/LOSS REPORT (/api/reports/profit-loss)
+    // =========================================================================
+    if (pathname === '/api/expenses' && req.method === 'GET') {
+      const db = readDatabase();
+      const startDate = parsedUrl.searchParams.get('startDate');
+      const endDate = parsedUrl.searchParams.get('endDate');
+      let list = [...(db.expenses || [])];
+      if (startDate) list = list.filter((e) => (e.date || getLocalDateString(e.createdAt)) >= startDate);
+      if (endDate) list = list.filter((e) => (e.date || getLocalDateString(e.createdAt)) <= endDate);
+      list.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || ''));
+      return sendJson(res, 200, { success: true, expenses: list });
+    }
+
+    if (pathname === '/api/expenses' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const description = String(body.description || '').trim();
+      const amount = Math.round(Number(body.amount));
+      if (!description) return sendJson(res, 400, { success: false, error: 'Keterangan pengeluaran wajib diisi.' });
+      if (!Number.isFinite(amount) || amount <= 0) return sendJson(res, 400, { success: false, error: 'Nominal pengeluaran harus lebih dari 0.' });
+
+      const db = readDatabase();
+      const newExpense = {
+        id: 'exp_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        date: String(body.date || getTodayDateString()).slice(0, 10),
+        category: String(body.category || 'lainnya').trim(),
+        description,
+        amount,
+        paymentMethod: String(body.paymentMethod || 'cash').trim(),
+        notes: String(body.notes || '').trim().slice(0, 250),
+        createdAt: new Date().toISOString()
+      };
+
+      db.expenses.unshift(newExpense);
+      writeDatabase(db);
+      broadcastSSE('EXPENSES_UPDATED', db.expenses);
+      broadcastSSE('DATABASE_UPDATED', db);
+      return sendJson(res, 201, { success: true, expense: newExpense });
+    }
+
+    const expenseItemMatch = pathname.match(/^\/api\/expenses\/([^/]+)$/);
+    if (expenseItemMatch && (req.method === 'PUT' || req.method === 'PATCH')) {
+      const expId = decodeURIComponent(expenseItemMatch[1]);
+      const body = await readJsonBody(req);
+      const db = readDatabase();
+      const idx = db.expenses.findIndex((e) => e.id === expId);
+      if (idx === -1) return sendJson(res, 404, { success: false, error: 'Catatan pengeluaran tidak ditemukan.' });
+
+      const current = db.expenses[idx];
+      const updated = { ...current };
+      if (body.date !== undefined) updated.date = String(body.date).slice(0, 10);
+      if (body.category !== undefined) updated.category = String(body.category).trim();
+      if (body.description !== undefined) {
+        const desc = String(body.description).trim();
+        if (!desc) return sendJson(res, 400, { success: false, error: 'Keterangan pengeluaran wajib diisi.' });
+        updated.description = desc;
+      }
+      if (body.amount !== undefined) {
+        const amount = Math.round(Number(body.amount));
+        if (!Number.isFinite(amount) || amount <= 0) return sendJson(res, 400, { success: false, error: 'Nominal pengeluaran harus lebih dari 0.' });
+        updated.amount = amount;
+      }
+      if (body.paymentMethod !== undefined) updated.paymentMethod = String(body.paymentMethod).trim();
+      if (body.notes !== undefined) updated.notes = String(body.notes).trim().slice(0, 250);
+
+      db.expenses[idx] = updated;
+      writeDatabase(db);
+      broadcastSSE('EXPENSES_UPDATED', db.expenses);
+      broadcastSSE('DATABASE_UPDATED', db);
+      return sendJson(res, 200, { success: true, expense: updated });
+    }
+
+    if (expenseItemMatch && req.method === 'DELETE') {
+      const expId = decodeURIComponent(expenseItemMatch[1]);
+      const db = readDatabase();
+      const before = db.expenses.length;
+      db.expenses = db.expenses.filter((e) => e.id !== expId);
+      if (db.expenses.length === before) {
+        return sendJson(res, 404, { success: false, error: 'Catatan pengeluaran tidak ditemukan.' });
+      }
+      writeDatabase(db);
+      broadcastSSE('EXPENSES_UPDATED', db.expenses);
+      broadcastSSE('DATABASE_UPDATED', db);
+      return sendJson(res, 200, { success: true });
+    }
+
+    if (pathname === '/api/reports/profit-loss' && req.method === 'GET') {
+      const db = readDatabase();
+      const period = parsedUrl.searchParams.get('period') || 'today';
+      const targetDate = parsedUrl.searchParams.get('date') || getTodayDateString();
+      const startParam = parsedUrl.searchParams.get('startDate');
+      const endParam = parsedUrl.searchParams.get('endDate');
+
+      let startDate = targetDate;
+      let endDate = targetDate;
+      if (period === '7days') {
+        const d = new Date();
+        d.setDate(d.getDate() - 6);
+        startDate = getLocalDateString(d.toISOString());
+        endDate = getTodayDateString();
+      } else if (period === 'month') {
+        const today = getTodayDateString();
+        startDate = today.slice(0, 7) + '-01';
+        endDate = today;
+      } else if (period === 'custom' && startParam && endParam) {
+        startDate = startParam;
+        endDate = endParam;
+      } else if (period === 'all') {
+        startDate = '0000-01-01';
+        endDate = '9999-12-31';
+      }
+
+      const inRange = (dateStr) => {
+        if (!dateStr) return false;
+        return dateStr >= startDate && dateStr <= endDate;
+      };
+
+      const paidOrders = (db.orders || []).filter((o) =>
+        o.paymentStatus === 'paid' &&
+        o.orderStatus !== 'CANCELLED' &&
+        o.status !== 'cancelled' &&
+        inRange(getLocalDateString(o.createdAt))
+      );
+
+      const menuById = new Map((db.menu || []).map((m) => [m.id, m]));
+      const menuByName = new Map((db.menu || []).map((m) => [(m.name || '').toLowerCase(), m]));
+
+      let grossSales = 0;
+      let totalDiscount = 0;
+      let totalTax = 0;
+      let totalService = 0;
+      let totalCogs = 0;
+      const itemBreakdown = {};
+
+      for (const o of paidOrders) {
+        const itemsSubtotal = (o.items || []).reduce((s, it) => s + ((Number(it.price) || 0) * (Number(it.qty) || 0)), 0);
+        grossSales += Number(o.subtotal) > 0 ? Number(o.subtotal) : itemsSubtotal;
+        totalDiscount += Number(o.discount) || 0;
+        totalTax += Number(o.tax) || 0;
+        totalService += Number(o.service) || 0;
+
+        for (const it of (o.items || [])) {
+          const qty = Number(it.qty) || 0;
+          const unitPrice = Number(it.price) || 0;
+          const menuRef = menuById.get(it.menuId || it.id) || menuByName.get((it.name || '').toLowerCase());
+          const unitCost = (it.cost !== undefined && it.cost !== null && Number(it.cost) > 0)
+            ? Number(it.cost)
+            : (menuRef ? Number(menuRef.cost) || 0 : 0);
+          const lineRevenue = unitPrice * qty;
+          const lineCogs = unitCost * qty;
+          totalCogs += lineCogs;
+
+          const key = it.name || it.id || 'Menu';
+          if (!itemBreakdown[key]) {
+            itemBreakdown[key] = { name: key, qty: 0, revenue: 0, cogs: 0, profit: 0, missingCost: false };
+          }
+          itemBreakdown[key].qty += qty;
+          itemBreakdown[key].revenue += lineRevenue;
+          itemBreakdown[key].cogs += lineCogs;
+          itemBreakdown[key].profit += (lineRevenue - lineCogs);
+          if (unitCost === 0) itemBreakdown[key].missingCost = true;
+        }
+      }
+
+      const netRevenue = Math.max(0, grossSales - totalDiscount);
+      const grossProfit = netRevenue - totalCogs;
+      const grossMarginPct = netRevenue > 0 ? Number(((grossProfit / netRevenue) * 100).toFixed(1)) : 0;
+
+      const periodExpenses = (db.expenses || []).filter((e) => inRange(e.date || getLocalDateString(e.createdAt)));
+      const expenseByCategory = {};
+      let totalExpenses = 0;
+      for (const exp of periodExpenses) {
+        const amt = Number(exp.amount) || 0;
+        totalExpenses += amt;
+        const cat = exp.category || 'lainnya';
+        expenseByCategory[cat] = (expenseByCategory[cat] || 0) + amt;
+      }
+
+      const netProfit = grossProfit - totalExpenses;
+      const netMarginPct = netRevenue > 0 ? Number(((netProfit / netRevenue) * 100).toFixed(1)) : 0;
+
+      return sendJson(res, 200, {
+        period,
+        startDate,
+        endDate,
+        summary: {
+          paidOrderCount: paidOrders.length,
+          grossSales,
+          totalDiscount,
+          netRevenue,
+          totalTax,
+          totalService,
+          totalCashIn: netRevenue + totalTax + totalService,
+          totalCogs,
+          grossProfit,
+          grossMarginPct,
+          totalExpenses,
+          expenseCount: periodExpenses.length,
+          netProfit,
+          netMarginPct
+        },
+        expenseByCategory,
+        expenses: periodExpenses,
+        items: Object.values(itemBreakdown).sort((a, b) => b.revenue - a.revenue)
+      });
+    }
+
+    // =========================================================================
     // 6. BACKWARD-COMPATIBLE ENDPOINTS (Existing POS / Store)
     // =========================================================================
     if (pathname === '/api/database' && req.method === 'GET') {
@@ -746,13 +964,27 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/save-database' && req.method === 'POST') {
       const payload = await readJsonBody(req);
       const current = readDatabase();
+      const nextResto = { ...(current.restaurant || {}), ...(payload.restaurant || {}) };
+      const syncedName = String(
+        (payload.restaurant && (payload.restaurant.restoName || payload.restaurant.name)) ||
+        nextResto.restoName ||
+        nextResto.name ||
+        'AYAM GORENG KAMPUNG BUMI ABDI'
+      ).trim();
+      nextResto.name = syncedName;
+      nextResto.restoName = syncedName;
+
       const merged = {
         ...current,
         ...payload,
+        restaurant: nextResto,
+        expenses: Array.isArray(payload.expenses) ? payload.expenses : (current.expenses || []),
         queueState: payload.queueState || current.queueState
       };
       writeDatabase(merged);
+      broadcastSSE('SETTINGS_UPDATED', merged.restaurant || {});
       broadcastSSE('MENU_UPDATED', merged.menu || []);
+      broadcastSSE('EXPENSES_UPDATED', merged.expenses || []);
       broadcastSSE('DATABASE_UPDATED', merged);
       return sendJson(res, 200, { success: true, message: 'Database saved' });
     }

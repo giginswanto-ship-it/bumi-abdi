@@ -43,12 +43,19 @@
           <i class="fa-solid fa-qrcode mr-1.5"></i> Generator QR Meja
         </button>
         <button onclick="admin.switchTab('reports')" id="tab-btn-reports" class="admin-tab px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-white">
-          <i class="fa-solid fa-chart-line mr-1.5"></i> Penjualan Harian
+          <i class="fa-solid fa-chart-line mr-1.5"></i> Laporan Omset
         </button>
       </div>
 
-      <!-- Quick Links -->
-      <div class="flex items-center gap-2">
+      <!-- Quick Links & System Date -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-2 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
+          <i class="fa-regular fa-calendar-days text-emerald-800 text-xs"></i>
+          <div class="leading-tight">
+            <div id="admin-date" class="text-[11px] font-extrabold text-emerald-950 whitespace-nowrap">-</div>
+            <div id="admin-clock" class="font-mono font-bold text-[10px] text-emerald-700">--:--:--</div>
+          </div>
+        </div>
         <a href="/kasir" class="px-3 py-2 rounded-xl text-xs font-bold bg-stone-100 hover:bg-stone-200 text-slate-700">
           <i class="fa-solid fa-cash-register mr-1"></i> Kasir
         </a>
@@ -144,16 +151,30 @@
     </section>
 
     <!-- =================================================================== -->
-    <!-- TAB 3: RINGKASAN PENJUALAN & RIWAYAT TRANSAKSI HARIAN -->
+    <!-- TAB 3: LAPORAN OMSET & SUB-MENU LABA RUGI SEDERHANA -->
     <!-- =================================================================== -->
     <section id="tab-reports" class="hidden space-y-5">
-      <div class="bg-white rounded-2xl p-5 border border-stone-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 class="font-black text-lg text-slate-900">Ringkasan Penjualan & Riwayat Transaksi</h2>
-          <p class="text-xs text-slate-500">Data diambil langsung dari transaksi terkonfirmasi pada backend database.</p>
+      <!-- Sub-Menu Bar -->
+      <div class="bg-white rounded-2xl p-3.5 border border-stone-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-1.5 bg-stone-100 p-1 rounded-xl border border-stone-200">
+          <button type="button" onclick="admin.switchReportSubTab('daily')" id="admin-rep-sub-daily"
+            class="px-3.5 py-2 rounded-lg text-xs font-extrabold bg-emerald-900 text-white shadow-sm">
+            <i class="fa-solid fa-chart-line mr-1.5"></i> Ringkasan Omset
+          </button>
+          <button type="button" onclick="admin.switchReportSubTab('pl')" id="admin-rep-sub-pl"
+            class="px-3.5 py-2 rounded-lg text-xs font-bold text-slate-600 hover:bg-white">
+            <i class="fa-solid fa-scale-balanced mr-1.5 text-amber-600"></i> Laporan Laba Rugi Sederhana
+          </button>
         </div>
-        <div class="flex items-center gap-2">
-          <input id="report-date" type="date" onchange="admin.loadDailyReport()"
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="admin-pl-period" onchange="admin.onReportFilterChange()" class="hidden px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl text-xs font-bold">
+            <option value="today">Sesuai Tanggal Dipilih</option>
+            <option value="7days">7 Hari Terakhir</option>
+            <option value="month">Bulan Ini</option>
+            <option value="all">Semua Waktu</option>
+          </select>
+          <input id="report-date" type="date" onchange="admin.onReportFilterChange()"
             class="px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl text-xs font-bold">
           <a href="/api/backup-download" class="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-slate-700 font-bold text-xs rounded-xl">
             <i class="fa-solid fa-download mr-1"></i> Backup JSON
@@ -161,53 +182,152 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div class="bg-white rounded-2xl p-4 border border-stone-200 shadow-sm">
-          <p class="text-[11px] font-extrabold text-slate-500 uppercase">Total Penjualan Harian</p>
-          <p id="rep-revenue" class="font-black text-2xl text-emerald-900 mt-1">Rp 0</p>
+      <!-- SUB-PANEL 1: RINGKASAN PENJUALAN HARIAN -->
+      <div id="admin-rep-panel-daily" class="space-y-5">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-white rounded-2xl p-4 border border-stone-200 shadow-sm">
+            <p class="text-[11px] font-extrabold text-slate-500 uppercase">Total Penjualan Harian</p>
+            <p id="rep-revenue" class="font-black text-2xl text-emerald-900 mt-1">Rp 0</p>
+          </div>
+          <div class="bg-white rounded-2xl p-4 border border-stone-200 shadow-sm">
+            <p class="text-[11px] font-extrabold text-slate-500 uppercase">Transaksi Lunas</p>
+            <p id="rep-paid" class="font-black text-2xl text-slate-900 mt-1">0</p>
+          </div>
+          <div class="bg-white rounded-2xl p-4 border border-stone-200 shadow-sm">
+            <p class="text-[11px] font-extrabold text-slate-500 uppercase">Menunggu Bayar</p>
+            <p id="rep-pending" class="font-black text-2xl text-amber-600 mt-1">0</p>
+          </div>
+          <div class="bg-white rounded-2xl p-4 border border-stone-200 shadow-sm">
+            <p class="text-[11px] font-extrabold text-slate-500 uppercase">Rata-Rata Order</p>
+            <p id="rep-avg" class="font-black text-2xl text-slate-900 mt-1">Rp 0</p>
+          </div>
         </div>
-        <div class="bg-white rounded-2xl p-4 border border-stone-200 shadow-sm">
-          <p class="text-[11px] font-extrabold text-slate-500 uppercase">Transaksi Lunas</p>
-          <p id="rep-paid" class="font-black text-2xl text-slate-900 mt-1">0</p>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="bg-white rounded-2xl p-5 border border-stone-200 shadow-sm space-y-3">
+            <h3 class="font-extrabold text-sm text-slate-900">Metode Pembayaran</h3>
+            <div id="rep-methods" class="space-y-2 text-xs"></div>
+          </div>
+          <div class="lg:col-span-2 bg-white rounded-2xl p-5 border border-stone-200 shadow-sm space-y-3">
+            <h3 class="font-extrabold text-sm text-slate-900">Menu Terlaris Hari Ini</h3>
+            <div id="rep-top-items" class="space-y-2 text-xs"></div>
+          </div>
         </div>
-        <div class="bg-white rounded-2xl p-4 border border-stone-200 shadow-sm">
-          <p class="text-[11px] font-extrabold text-slate-500 uppercase">Menunggu Bayar</p>
-          <p id="rep-pending" class="font-black text-2xl text-amber-600 mt-1">0</p>
-        </div>
-        <div class="bg-white rounded-2xl p-4 border border-stone-200 shadow-sm">
-          <p class="text-[11px] font-extrabold text-slate-500 uppercase">Rata-Rata Order</p>
-          <p id="rep-avg" class="font-black text-2xl text-slate-900 mt-1">Rp 0</p>
+
+        <div class="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-stone-200 font-extrabold text-sm text-slate-900">Riwayat Transaksi</div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-stone-50 border-b border-stone-200 text-[11px] font-extrabold text-slate-500 uppercase">
+                  <th class="px-4 py-3">Waktu</th>
+                  <th class="px-4 py-3">Antrean</th>
+                  <th class="px-4 py-3">Kode / Meja</th>
+                  <th class="px-4 py-3">Rincian Item</th>
+                  <th class="px-4 py-3">Metode</th>
+                  <th class="px-4 py-3">Status</th>
+                  <th class="px-4 py-3 text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody id="rep-tx-tbody"></tbody>
+            </table>
+          </div>
         </div>
       </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div class="bg-white rounded-2xl p-5 border border-stone-200 shadow-sm space-y-3">
-          <h3 class="font-extrabold text-sm text-slate-900">Metode Pembayaran</h3>
-          <div id="rep-methods" class="space-y-2 text-xs"></div>
+      <!-- SUB-PANEL 2: LAPORAN LABA RUGI SEDERHANA -->
+      <div id="admin-rep-panel-pl" class="hidden space-y-5">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-white rounded-2xl p-4 border border-stone-200 shadow-sm">
+            <p class="text-[11px] font-extrabold text-slate-500 uppercase">Pendapatan Bersih</p>
+            <p id="admin-pl-revenue" class="font-black text-2xl text-emerald-900 mt-1">Rp 0</p>
+          </div>
+          <div class="bg-white rounded-2xl p-4 border border-stone-200 shadow-sm">
+            <p class="text-[11px] font-extrabold text-slate-500 uppercase">Total HPP (Modal)</p>
+            <p id="admin-pl-cogs" class="font-black text-2xl text-orange-700 mt-1">Rp 0</p>
+          </div>
+          <div class="bg-white rounded-2xl p-4 border border-stone-200 shadow-sm">
+            <p class="text-[11px] font-extrabold text-slate-500 uppercase">Beban Operasional</p>
+            <p id="admin-pl-expenses" class="font-black text-2xl text-rose-700 mt-1">Rp 0</p>
+          </div>
+          <div id="admin-pl-net-card" class="bg-emerald-50 rounded-2xl p-4 border-2 border-emerald-200 shadow-sm">
+            <p id="admin-pl-net-label" class="text-[11px] font-extrabold text-emerald-800 uppercase">Laba Bersih</p>
+            <p id="admin-pl-net" class="font-black text-2xl text-emerald-900 mt-1">Rp 0</p>
+          </div>
         </div>
-        <div class="lg:col-span-2 bg-white rounded-2xl p-5 border border-stone-200 shadow-sm space-y-3">
-          <h3 class="font-extrabold text-sm text-slate-900">Menu Terlaris Hari Ini</h3>
-          <div id="rep-top-items" class="space-y-2 text-xs"></div>
-        </div>
-      </div>
 
-      <div class="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
-        <div class="px-5 py-3.5 border-b border-stone-200 font-extrabold text-sm text-slate-900">Riwayat Transaksi</div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr class="bg-stone-50 border-b border-stone-200 text-[11px] font-extrabold text-slate-500 uppercase">
-                <th class="px-4 py-3">Waktu</th>
-                <th class="px-4 py-3">Antrean</th>
-                <th class="px-4 py-3">Kode / Meja</th>
-                <th class="px-4 py-3">Rincian Item</th>
-                <th class="px-4 py-3">Metode</th>
-                <th class="px-4 py-3">Status</th>
-                <th class="px-4 py-3 text-right">Total</th>
-              </tr>
-            </thead>
-            <tbody id="rep-tx-tbody"></tbody>
-          </table>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-7 bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+            <div class="px-5 py-3.5 bg-emerald-950 text-white font-extrabold text-sm flex items-center justify-between">
+              <span>Laporan Laba Rugi Sederhana</span>
+              <span id="admin-pl-margin" class="text-[11px] bg-white/15 px-2.5 py-0.5 rounded-full">Margin 0%</span>
+            </div>
+            <div id="admin-pl-statement" class="p-5 space-y-3 text-xs"></div>
+          </div>
+
+          <div class="lg:col-span-5 bg-white rounded-2xl p-5 border border-stone-200 shadow-sm space-y-3">
+            <h3 class="font-extrabold text-sm text-slate-900">Catat Pengeluaran Operasional</h3>
+            <form id="admin-expense-form" onsubmit="admin.saveExpense(event)" class="space-y-2.5 text-xs">
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block font-bold text-slate-600 mb-1">Tanggal</label>
+                  <input id="admin-exp-date" type="date" required class="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl font-bold">
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 mb-1">Kategori</label>
+                  <select id="admin-exp-cat" class="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl font-bold">
+                    <option value="bahan_baku">Bahan Tambahan</option>
+                    <option value="gaji">Gaji & Uang Makan</option>
+                    <option value="listrik_air_gas">Listrik, Air & Gas</option>
+                    <option value="sewa">Sewa Tempat</option>
+                    <option value="kemasan">Kemasan</option>
+                    <option value="pemasaran">Promosi</option>
+                    <option value="lainnya">Lainnya</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label class="block font-bold text-slate-600 mb-1">Keterangan *</label>
+                <input id="admin-exp-desc" type="text" required placeholder="Misal: Beli gas LPG & minyak goreng" class="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl">
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block font-bold text-slate-600 mb-1">Nominal (Rp) *</label>
+                  <input id="admin-exp-amount" type="number" min="1" required placeholder="150000" class="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl font-black text-rose-700">
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 mb-1">Metode</label>
+                  <select id="admin-exp-method" class="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl font-bold">
+                    <option value="cash">Tunai</option>
+                    <option value="transfer">Transfer</option>
+                    <option value="qris">QRIS</option>
+                  </select>
+                </div>
+              </div>
+              <button type="submit" class="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-extrabold rounded-xl shadow">
+                <i class="fa-solid fa-plus mr-1"></i> Simpan Pengeluaran
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-stone-200 font-extrabold text-sm text-slate-900">Daftar Pengeluaran Periode Ini</div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-stone-50 border-b border-stone-200 text-[11px] font-extrabold text-slate-500 uppercase">
+                  <th class="px-4 py-3">Tanggal</th>
+                  <th class="px-4 py-3">Kategori</th>
+                  <th class="px-4 py-3">Keterangan</th>
+                  <th class="px-4 py-3">Metode</th>
+                  <th class="px-4 py-3 text-right">Nominal</th>
+                  <th class="px-4 py-3 text-center">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="admin-pl-exp-tbody"></tbody>
+            </table>
+          </div>
         </div>
       </div>
     </section>
@@ -235,14 +355,18 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-2 gap-3">
+        <div class="grid grid-cols-3 gap-3">
           <div>
             <label class="block font-extrabold text-slate-700 mb-1">Kategori *</label>
             <select id="f-category" required class="w-full px-3 py-2 border border-stone-300 rounded-xl font-bold focus:ring-2 focus:ring-emerald-700 focus:outline-none"></select>
           </div>
           <div>
-            <label class="block font-extrabold text-slate-700 mb-1">Harga Tetap (Rp) *</label>
+            <label class="block font-extrabold text-slate-700 mb-1">Harga Jual (Rp) *</label>
             <input id="f-price" type="number" min="0" required class="w-full px-3 py-2 border border-stone-300 rounded-xl font-black text-emerald-900 focus:ring-2 focus:ring-emerald-700 focus:outline-none">
+          </div>
+          <div>
+            <label class="block font-extrabold text-slate-700 mb-1">HPP / Modal (Rp)</label>
+            <input id="f-cost" type="number" min="0" class="w-full px-3 py-2 border border-stone-300 rounded-xl font-bold text-slate-700 focus:ring-2 focus:ring-emerald-700 focus:outline-none">
           </div>
         </div>
 
