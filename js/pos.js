@@ -310,13 +310,13 @@ class POSController {
       const isAvailable = item.status !== 'out_of_stock';
       const hasCustomPhoto = Boolean(item.image && item.image !== 'assets/logo.png');
       return `
-        <div class="menu-card bg-white rounded-2xl border border-gray-200/90 overflow-hidden shadow-sm flex flex-col relative group ${!isAvailable ? 'opacity-65 grayscale' : ''}">
+        <div class="menu-card bg-white rounded-2xl border border-gray-200/90 overflow-hidden shadow-sm flex flex-col relative group ${!isAvailable ? 'opacity-80' : ''}">
           <!-- Dedicated Product Photo Space -->
           <div class="relative w-full h-36 sm:h-40 flex-shrink-0 overflow-hidden bg-gradient-to-br from-emerald-50 to-stone-100 border-b border-gray-100">
             ${hasCustomPhoto ? `
               <img src="${item.image}"
                    alt="${item.name}"
-                   class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                   class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${!isAvailable ? 'grayscale brightness-75' : ''}"
                    onerror="this.src='assets/logo.png'">
             ` : `
               <button type="button" onclick="event.stopPropagation(); menuAdmin.triggerQuickPhotoUpload('${item.id}')"
@@ -345,10 +345,18 @@ class POSController {
             ` : ''}
 
             ${!isAvailable ? `
-              <div class="absolute inset-0 bg-black/60 flex items-center justify-center pointer-events-none">
-                <span class="bg-red-600 text-white text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">Habis</span>
+              <div class="absolute inset-0 bg-black/45 flex items-center justify-center pointer-events-none">
+                <span class="bg-rose-600 text-white text-[11px] font-black px-3 py-1 rounded-full uppercase tracking-wider shadow-lg border border-white/30">
+                  <i class="fa-solid fa-clock mr-1"></i>Belum Ready
+                </span>
               </div>
             ` : ''}
+
+            <!-- Status Ready / Belum Ready Badge on Image -->
+            <span class="absolute bottom-2 left-2 ${isAvailable ? 'bg-emerald-600/95 text-white' : 'bg-rose-600/95 text-white'} backdrop-blur-sm text-[10px] font-extrabold px-2 py-0.5 rounded-md shadow flex items-center gap-1">
+              <i class="fa-solid ${isAvailable ? 'fa-circle-check' : 'fa-circle-xmark'} text-[9px]"></i>
+              ${isAvailable ? 'Ready' : 'Belum Ready'}
+            </span>
 
             <span class="absolute bottom-2 right-2 bg-black/70 backdrop-blur-md text-white font-mono text-[10px] font-bold px-2 py-0.5 rounded-md">
               ${item.code || 'MNU'}

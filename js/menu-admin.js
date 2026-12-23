@@ -80,8 +80,11 @@ class MenuAdminController {
               <button type="button" onclick="menuAdmin.triggerQuickPhotoUpload('${item.id}')" title="Klik untuk upload/ganti foto produk"
                 class="relative w-14 h-14 rounded-xl overflow-hidden border border-gray-200 flex-shrink-0 group bg-gray-100">
                 <img src="${item.image || 'assets/logo.png'}" alt="${item.name}"
-                  class="w-full h-full object-cover"
+                  class="w-full h-full object-cover ${!isAvailable ? 'grayscale brightness-75' : ''}"
                   onerror="this.src='assets/logo.png'">
+                <span class="absolute bottom-0 inset-x-0 ${isAvailable ? 'bg-emerald-600/90' : 'bg-rose-600/90'} text-white text-[8px] font-black text-center py-0.5 leading-none">
+                  ${isAvailable ? 'READY' : 'BELUM'}
+                </span>
                 <span class="absolute inset-0 bg-black/50 text-white text-[10px] font-bold opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center transition-opacity">
                   <i class="fa-solid fa-camera text-xs"></i>
                   <span>Upload</span>
@@ -105,8 +108,8 @@ class MenuAdminController {
           <td class="px-4 py-3 text-center">
             <button onclick="menuAdmin.toggleStock('${item.id}')" 
               class="px-2.5 py-1 rounded-full text-xs font-bold transition-all ${isAvailable ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'bg-red-100 text-red-800 hover:bg-red-200'}">
-              <i class="fa-solid ${isAvailable ? 'fa-check' : 'fa-ban'} mr-1"></i>
-              ${isAvailable ? 'Tersedia' : 'Habis'}
+              <i class="fa-solid ${isAvailable ? 'fa-circle-check' : 'fa-circle-xmark'} mr-1"></i>
+              ${isAvailable ? 'Ready' : 'Belum Ready'}
             </button>
           </td>
           <td class="px-4 py-3 text-right">

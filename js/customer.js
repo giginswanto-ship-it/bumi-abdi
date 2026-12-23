@@ -95,7 +95,7 @@ class CustomerOrderApp {
       const matchQuery = !this.searchQuery || 
         item.name.toLowerCase().includes(this.searchQuery) ||
         (item.description && item.description.toLowerCase().includes(this.searchQuery));
-      return matchCat && matchQuery && item.status !== 'out_of_stock';
+      return matchCat && matchQuery;
     });
 
     if (filtered.length === 0) {
@@ -108,12 +108,20 @@ class CustomerOrderApp {
       return;
     }
 
-    container.innerHTML = filtered.map(item => `
-      <div class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex flex-row p-3 gap-3">
-        <img src="${item.image || 'assets/logo.png'}" 
-             alt="${item.name}" 
-             class="w-24 h-24 rounded-xl object-cover flex-shrink-0 bg-gray-100"
-             onerror="this.src='assets/logo.png'">
+    container.innerHTML = filtered.map(item => {
+      const isReady = item.status !== 'out_of_stock';
+      return `
+      <div class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex flex-row p-3 gap-3 ${!isReady ? 'opacity-75' : ''}">
+        <div class="relative w-24 h-24 rounded-xl overflow-hidden flex-shrink-0 bg-gray-100">
+          <img src="${item.image || 'assets/logo.png'}" 
+               alt="${item.name}" 
+               class="w-full h-full object-cover ${!isReady ? 'grayscale brightness-75' : ''}"
+               onerror="this.src='assets/logo.png'">
+          <span class="absolute bottom-1 left-1 ${isReady ? 'bg-emerald-600/95' : 'bg-rose-600/95'} text-white text-[9px] font-extrabold px-1.5 py-0.5 rounded-md shadow flex items-center gap-0.5">
+            <i class="fa-solid ${isReady ? 'fa-circle-check' : 'fa-circle-xmark'} text-[8px]"></i>
+            ${isReady ? 'Ready' : 'Belum Ready'}
+          </span>
+        </div>
 
         <div class="flex-1 flex flex-col justify-between">
           <div>
@@ -126,14 +134,19 @@ class CustomerOrderApp {
 
           <div class="flex items-center justify-between mt-2 pt-1 border-t border-gray-50">
             <span class="font-extrabold text-emerald-800 text-sm">${Utils.formatRupiah(item.price)}</span>
-            <button onclick="custApp.openItemModal('${item.id}')" 
-              class="px-3 py-1.5 bg-emerald-800 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow active:scale-95 transition-all flex items-center gap-1">
-              <i class="fa-solid fa-plus text-[10px]"></i> Tambah
-            </button>
+            ${isReady ? `
+              <button onclick="custApp.openItemModal('${item.id}')" 
+                class="px-3 py-1.5 bg-emerald-800 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow active:scale-95 transition-all flex items-center gap-1">
+                <i class="fa-solid fa-plus text-[10px]"></i> Tambah
+              </button>
+            ` : `
+              <span class="px-2.5 py-1 bg-rose-50 text-rose-600 rounded-xl text-[11px] font-bold">Belum Ready</span>
+            `}
           </div>
         </div>
       </div>
-    `).join('');
+    `;
+    }).join('');
   }
 
   openItemModal(itemId) {

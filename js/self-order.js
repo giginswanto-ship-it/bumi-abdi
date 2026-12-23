@@ -337,12 +337,15 @@ class SelfOrderApp {
       const isOut = item.status === 'out_of_stock';
       const inCartQty = this.getItemQtyInCart(item.id);
       return `
-        <div class="bg-white rounded-2xl border border-stone-200/90 p-3 shadow-sm flex gap-3 ${isOut ? 'opacity-60' : ''}">
+        <div class="bg-white rounded-2xl border border-stone-200/90 p-3 shadow-sm flex gap-3 ${isOut ? 'opacity-75' : ''}">
           <div class="relative w-24 h-24 rounded-xl overflow-hidden bg-stone-100 flex-shrink-0 cursor-pointer" onclick="${isOut ? '' : `app.openItemModal('${item.id}')`}">
             <img src="${this.escapeHtml(item.image || 'assets/logo.png')}" alt="${this.escapeHtml(item.name)}"
-              class="w-full h-full object-cover ${isOut ? 'grayscale' : ''}" onerror="this.src='assets/logo.png'">
+              class="w-full h-full object-cover ${isOut ? 'grayscale brightness-75' : ''}" onerror="this.src='assets/logo.png'">
             ${item.isBestSeller && !isOut ? '<span class="absolute top-1.5 left-1.5 bg-amber-400 text-emerald-950 text-[9px] font-black px-1.5 py-0.5 rounded-md shadow">Favorit</span>' : ''}
-            ${isOut ? '<div class="absolute inset-0 bg-black/55 flex items-center justify-center"><span class="bg-rose-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full uppercase">Habis</span></div>' : ''}
+            ${isOut
+              ? '<div class="absolute inset-0 bg-black/45 flex items-center justify-center"><span class="bg-rose-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full uppercase shadow border border-white/30">Belum Ready</span></div>'
+              : '<span class="absolute bottom-1.5 left-1.5 bg-emerald-600/95 text-white text-[9px] font-extrabold px-1.5 py-0.5 rounded-md shadow flex items-center gap-0.5"><i class="fa-solid fa-circle-check text-[8px]"></i> Ready</span>'
+            }
           </div>
 
           <div class="flex-1 min-w-0 flex flex-col justify-between">
@@ -357,7 +360,7 @@ class SelfOrderApp {
             <div class="flex items-center justify-between mt-2 pt-1.5 border-t border-stone-100">
               <span class="font-black text-sm text-emerald-900">${this.formatRupiah(item.price)}</span>
               ${isOut
-                ? `<span class="text-[11px] font-bold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-lg">Stok Habis</span>`
+                ? `<span class="text-[11px] font-bold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-lg">Belum Ready</span>`
                 : inCartQty > 0
                   ? `<div class="flex items-center gap-1.5">
                       <button onclick="app.quickDecrement('${item.id}')" class="w-7 h-7 rounded-lg bg-stone-100 hover:bg-stone-200 font-black text-slate-700 text-xs">−</button>

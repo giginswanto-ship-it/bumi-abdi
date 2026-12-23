@@ -215,7 +215,10 @@ class AdminApp {
           <td class="px-4 py-3 text-center font-mono text-slate-400">${idx + 1}</td>
           <td class="px-4 py-3">
             <div class="flex items-center gap-3">
-              <img src="${this.escapeHtml(m.image || 'assets/logo.png')}" alt="" class="w-12 h-12 rounded-xl object-cover border border-stone-200 flex-shrink-0" onerror="this.src='assets/logo.png'">
+              <div class="relative w-12 h-12 rounded-xl overflow-hidden border border-stone-200 flex-shrink-0">
+                <img src="${this.escapeHtml(m.image || 'assets/logo.png')}" alt="" class="w-full h-full object-cover ${!available ? 'grayscale brightness-75' : ''}" onerror="this.src='assets/logo.png'">
+                <span class="absolute bottom-0 inset-x-0 ${available ? 'bg-emerald-600/90' : 'bg-rose-600/90'} text-white text-[7px] font-black text-center py-0.5 leading-none">${available ? 'READY' : 'BELUM'}</span>
+              </div>
               <div class="min-w-0">
                 <div class="font-extrabold text-slate-900 flex items-center gap-1.5">
                   <span>${this.escapeHtml(m.name)}</span>
@@ -233,7 +236,7 @@ class AdminApp {
           <td class="px-4 py-3 text-center">
             <button onclick="admin.toggleStock('${m.id}', '${available ? 'out_of_stock' : 'available'}')"
               class="px-3 py-1 rounded-full font-extrabold text-[11px] transition ${available ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'bg-rose-100 text-rose-700 hover:bg-rose-200'}">
-              <i class="fa-solid ${available ? 'fa-check' : 'fa-ban'} mr-1"></i>${available ? 'Tersedia' : 'Habis'}
+              <i class="fa-solid ${available ? 'fa-circle-check' : 'fa-circle-xmark'} mr-1"></i>${available ? 'Ready' : 'Belum Ready'}
             </button>
           </td>
           <td class="px-4 py-3 text-right whitespace-nowrap">
@@ -425,7 +428,7 @@ class AdminApp {
       });
       if (res.ok) {
         await this.loadMenu();
-        this.showToast(nextStatus === 'available' ? 'Stok diubah menjadi Tersedia' : 'Stok diubah menjadi Habis');
+        this.showToast(nextStatus === 'available' ? 'Status menu diubah menjadi Ready' : 'Status menu diubah menjadi Belum Ready');
       }
     } catch {}
   }

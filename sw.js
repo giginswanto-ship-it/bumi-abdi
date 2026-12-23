@@ -1,5 +1,5 @@
 // Service Worker for BUMI ABDI RESTO Full-Stack Self-Order & POS PWA
-const CACHE_NAME = 'bumi-abdi-v3.16';
+const CACHE_NAME = 'bumi-abdi-v3.17';
 const ASSETS_TO_CACHE = [
   '/',
   '/menu',
